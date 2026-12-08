@@ -7,7 +7,10 @@ avalancha que se recalcula con los saldos reales que captures.
 
 **Abrir la app:** https://jic51.github.io/Presupuesto_app/
 
-Funciona también sin internet: descarga el repositorio y abre `index.html` con doble clic.
+En el teléfono, ábrela en el navegador y elige **Agregar a pantalla de inicio**: queda
+como una app y funciona sin internet. En la computadora también puedes bajar el
+repositorio y abrir `index.html` con doble clic.
+
 No hay servidor, no hay cuenta, no se envía nada a ningún lado. Los datos viven en el
 `localStorage` de tu navegador y se respaldan con un archivo `.json` que tú descargas.
 
