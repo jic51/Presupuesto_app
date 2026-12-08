@@ -1,0 +1,728 @@
+/* ============================================================================
+   engine.js — Motor de cálculo. Funciones puras, sin DOM.
+   Se prueba en Node (tests/engine.test.js) y corre igual en el navegador.
+
+   Reglas que el motor garantiza:
+   1. El mes y la semana SIEMPRE se derivan de la fecha. No hay campo "mes".
+   2. Comprar con tarjeta sube el saldo de esa tarjeta.
+   3. La proyección de deuda arranca del último saldo REAL capturado.
+   4. Los pagos reales a deuda (10.1–10.5) mueven la proyección.
+   5. El ingreso se proyecta contando los días de pago reales del mes.
+   6. Nada se pierde: el excedente de un mes sin deuda se va al ahorro.
+   7. El cuadre es explícito: si el plan no cierra, el motor lo dice.
+   ============================================================================ */
+(function (root) {
+  'use strict';
+
+  var CFG = root.FinConfig || (typeof require !== 'undefined' ? require('./config.js') : null);
+
+  var MES_CORTO = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+  var MES_LARGO = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+
+  /* ---------- utilidades numéricas ---------- */
+  function r2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+  function sum(arr, f) { return r2(arr.reduce(function (s, x) { return s + (f ? f(x) : Number(x) || 0); }, 0)); }
+  function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+
+  /* ---------- fechas (todo en horario local, sin Date UTC traicionero) ---------- */
+  function parseDate(s) {
+    var p = String(s || '').split('-');
+    return { y: +p[0], m: +p[1], d: +p[2] };
+  }
+  function monthKey(dateStr) {
+    var p = parseDate(dateStr);
+    if (!p.y || !p.m) return null;
+    return p.y + '-' + String(p.m).padStart(2, '0');
+  }
+  function monthLabel(key) {
+    var p = String(key).split('-');
+    return MES_CORTO[+p[1] - 1] + ' ' + p[0];
+  }
+  function monthLabelLong(key) {
+    var p = String(key).split('-');
+    return MES_LARGO[+p[1] - 1] + ' de ' + p[0];
+  }
+  function daysInMonth(key) {
+    var p = String(key).split('-');
+    return new Date(+p[0], +p[1], 0).getDate();
+  }
+  function addMonths(key, n) {
+    var p = String(key).split('-'), y = +p[0], m = +p[1] - 1 + n;
+    y += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
+    return y + '-' + String(m + 1).padStart(2, '0');
+  }
+  function monthList(start, n) {
+    var out = [];
+    for (var i = 0; i < n; i++) out.push(addMonths(start, i));
+    return out;
+  }
+  function monthDiff(a, b) {
+    var A = String(a).split('-'), B = String(b).split('-');
+    return (+B[0] - +A[0]) * 12 + (+B[1] - +A[1]);
+  }
+  /* Semana del mes: días 1–7 = 1, 8–14 = 2, 15–21 = 3, 22–28 = 4, 29–31 = 5.
+     Fija y predecible: nunca cambia según el día de la semana. */
+  function weekOfMonth(dateStr) {
+    var d = parseDate(dateStr).d;
+    return d ? Math.min(5, Math.ceil(d / 7)) : 1;
+  }
+  function weeksInMonth(key) { return Math.ceil(daysInMonth(key) / 7); }
+  function weekRange(key, w) {
+    var dim = daysInMonth(key), from = (w - 1) * 7 + 1, to = Math.min(dim, w * 7);
+    return { from: from, to: to, days: Math.max(0, to - from + 1) };
+  }
+  /* Días de pago reales del mes (nómina semanal). weekday: 0=dom … 6=sáb */
+  function paydaysInMonth(key, weekday) {
+    var p = String(key).split('-'), y = +p[0], m = +p[1], dim = daysInMonth(key), out = [];
+    for (var d = 1; d <= dim; d++) {
+      if (new Date(y, m - 1, d).getDay() === weekday) out.push(d);
+    }
+    return out;
+  }
+  function todayISO() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  /* ========================================================================
+     PLAN EFECTIVO
+     Un tope puede venir de (1) override del mes, (2) override global del
+     usuario, (3) el valor por defecto del catálogo. En ese orden.
+     Las categorías semanales multiplican por las semanas reales del mes.
+     ======================================================================== */
+  function effectivePlan(state, mKey, itemId) {
+    var it = CFG.itemsById[itemId];
+    if (!it) return { min: 0, max: 0, weekly: null, source: 'desconocido' };
+
+    var ov = (state.planOverrides || {});
+    var perMonth = (ov.months || {})[mKey] || {};
+    var global = (ov.global || {});
+
+    if (perMonth[itemId]) return decorate(perMonth[itemId], 'mes');
+    if (global[itemId]) return decorate(global[itemId], 'global');
+    if (it.weeklyPlan) return decorate({ weeklyMin: it.weeklyPlan.min, weeklyMax: it.weeklyPlan.max }, 'catálogo');
+    if (it.plan) return decorate({ min: it.plan.min, max: it.plan.max }, 'catálogo');
+    return { min: 0, max: 0, weekly: null, source: 'sin tope' };
+
+    function decorate(p, src) {
+      var wk = weeksInMonth(mKey);
+      if (p.weeklyMin != null || p.weeklyMax != null) {
+        var wmin = Number(p.weeklyMin) || 0, wmax = Number(p.weeklyMax) || 0;
+        return { min: r2(wmin * wk), max: r2(wmax * wk), weekly: { min: wmin, max: wmax }, weeks: wk, source: src };
+      }
+      return { min: r2(p.min), max: r2(p.max), weekly: null, source: src };
+    }
+  }
+
+  /* ========================================================================
+     INGRESO
+     ======================================================================== */
+  function checksRegistered(state, mKey) {
+    return (state.transactions || []).filter(function (t) {
+      return t.subId === '1.1' && monthKey(t.date) === mKey;
+    });
+  }
+  function avgCheck(state, n) {
+    n = n || 8;
+    var ch = (state.transactions || [])
+      .filter(function (t) { return t.subId === '1.1'; })
+      .sort(function (a, b) { return a.date < b.date ? 1 : -1; })
+      .slice(0, n);
+    if (!ch.length) return r2(CFG.PLAN.checkSeed);
+    return r2(sum(ch, function (t) { return t.amount; }) / ch.length);
+  }
+  function incomeProjection(state, mKey) {
+    var weekday = state.settings && state.settings.paydayWeekday != null ? state.settings.paydayWeekday : 4; // jueves
+    var pays = paydaysInMonth(mKey, weekday);
+    var got = checksRegistered(state, mKey);
+    var avg = avgCheck(state);
+    var received = sum(got, function (t) { return t.amount; });
+    var pending = Math.max(0, pays.length - got.length);
+    var otherReal = sum((state.transactions || []).filter(function (t) {
+      return monthKey(t.date) === mKey && t.type === 'income' && t.subId !== '1.1';
+    }), function (t) { return t.amount; });
+
+    return {
+      paydays: pays, expectedChecks: pays.length, receivedChecks: got.length,
+      pendingChecks: pending, avgCheck: avg,
+      received: received, otherReal: otherReal,
+      projected: r2(received + pending * avg + otherReal),
+      realTotal: r2(received + otherReal),
+      isFiveCheckMonth: pays.length === 5
+    };
+  }
+
+  /* ========================================================================
+     TARJETAS: una compra con tarjeta sube la deuda
+     ======================================================================== */
+  function cardActivity(state, mKey) {
+    var out = {};
+    CFG.DEBTS.forEach(function (d) { if (d.kind === 'card') out[d.id] = { purchases: 0, payments: 0, count: 0 }; });
+    (state.transactions || []).forEach(function (t) {
+      if (monthKey(t.date) !== mKey) return;
+      var acc = CFG.accountById[t.account];
+      if (t.type === 'expense' && acc && acc.affectsDebt && out[acc.affectsDebt]) {
+        out[acc.affectsDebt].purchases = r2(out[acc.affectsDebt].purchases + t.amount);
+        out[acc.affectsDebt].count++;
+      }
+      if (t.type === 'debt') {
+        var it = CFG.itemsById[t.subId];
+        var did = (it && it.debtId) || t.debtId;
+        if (did && out[did]) out[did].payments = r2(out[did].payments + t.amount);
+      }
+    });
+    return out;
+  }
+
+  function debtPaymentsReal(state, mKey) {
+    var out = {}; var extra = 0;
+    (state.transactions || []).forEach(function (t) {
+      if (monthKey(t.date) !== mKey || t.type !== 'debt') return;
+      var it = CFG.itemsById[t.subId];
+      var did = (it && it.debtId) || t.debtId || null;
+      if (did) out[did] = r2((out[did] || 0) + t.amount);
+      else extra = r2(extra + t.amount);
+    });
+    return { byDebt: out, extra: extra, total: r2(sum(Object.keys(out).map(function (k) { return out[k]; })) + extra) };
+  }
+
+  /* Saldo real de una deuda: último snapshot capturado + movimientos posteriores. */
+  function debtBalanceAt(state, debtId, mKey) {
+    var d = CFG.debtById[debtId];
+    var over = (state.debtOverrides || {})[debtId] || {};
+    var opening = over.balance != null ? over.balance : d.balance;
+    if (opening == null) return null;
+
+    var snaps = (state.debtSnapshots || [])
+      .filter(function (s) { return s.debtId === debtId && monthDiff(s.month, mKey) >= 0; })
+      .sort(function (a, b) { return monthDiff(a.month, b.month); });
+
+    var base = { month: addMonths(CFG.PLAN.startMonth, -1), balance: opening };
+    if (snaps.length) base = { month: snaps[snaps.length - 1].month, balance: snaps[snaps.length - 1].balance };
+    return { from: base.month, balance: r2(base.balance), isSnapshot: snaps.length > 0 };
+  }
+
+  function apr(state, debtId) {
+    var d = CFG.debtById[debtId];
+    var over = (state.debtOverrides || {})[debtId] || {};
+    var a = over.apr != null ? over.apr : d.apr;
+    return a == null ? null : a;
+  }
+  function minPay(state, debtId) {
+    var d = CFG.debtById[debtId];
+    var over = (state.debtOverrides || {})[debtId] || {};
+    return r2(over.minPayment != null ? over.minPayment : d.minPayment);
+  }
+
+  /* ========================================================================
+     FONDOS DE RESERVA
+     Aporte mensual configurable; el gasto de un ítem 'fund' se descuenta.
+     ======================================================================== */
+  function fundMonthly(state, fundId) {
+    var f = CFG.fundById[fundId];
+    var ov = (state.fundOverrides || {})[fundId] || {};
+    return r2(ov.monthly != null ? ov.monthly : f.monthly);
+  }
+  function fundsTotalMonthly(state) {
+    return sum(CFG.FUNDS.filter(function (f) { return !isFundOff(state, f.id); }), function (f) { return fundMonthly(state, f.id); });
+  }
+  function isFundOff(state, fundId) {
+    var ov = (state.fundOverrides || {})[fundId] || {};
+    return ov.active === false;
+  }
+  /* Saldo de cada fondo al cierre de mKey: aportes acumulados − gastos cargados. */
+  function fundsState(state, mKey) {
+    var start = CFG.PLAN.startMonth;
+    var n = Math.max(0, monthDiff(start, mKey) + 1);
+    var spendByFund = {};
+    (state.transactions || []).forEach(function (t) {
+      var it = CFG.itemsById[t.subId];
+      if (!it || !it.fundId || t.type !== 'expense') return;
+      var mk = monthKey(t.date);
+      if (monthDiff(start, mk) < 0 || monthDiff(mk, mKey) < 0) return;
+      /* fundOver: solo el EXCESO sobre ese umbral se carga al fondo.
+         La luz normal sale del presupuesto; el pico de verano, del fondo. */
+      var charge = it.fundOver != null ? Math.max(0, r2(t.amount - it.fundOver)) : t.amount;
+      if (charge <= 0) return;
+      spendByFund[it.fundId] = r2((spendByFund[it.fundId] || 0) + charge);
+    });
+    return CFG.FUNDS.map(function (f) {
+      var seed = ((state.fundOverrides || {})[f.id] || {}).seed || 0;
+      var contributed = isFundOff(state, f.id) ? 0 : r2(fundMonthly(state, f.id) * n);
+      var spent = spendByFund[f.id] || 0;
+      return {
+        id: f.id, name: f.name, hint: f.hint, active: !isFundOff(state, f.id),
+        monthly: fundMonthly(state, f.id), annualTarget: f.annualTarget,
+        contributed: r2(contributed + seed), spent: spent, balance: r2(contributed + seed - spent),
+        months: n
+      };
+    });
+  }
+
+  /* ========================================================================
+     ROLLUP DEL MES — plan vs real por categoría y sub-ítem, con semanas
+     ======================================================================== */
+  function rollup(state, mKey) {
+    var txs = (state.transactions || []).filter(function (t) { return monthKey(t.date) === mKey; });
+    var wk = weeksInMonth(mKey);
+
+    var cats = CFG.CATALOG.map(function (cat) {
+      var items = cat.items.map(function (it) {
+        var mine = txs.filter(function (t) { return t.subId === it.id; });
+        var plan = effectivePlan(state, mKey, it.id);
+        var real = sum(mine, function (t) { return t.amount; });
+
+        var weeks = [];
+        for (var w = 1; w <= wk; w++) {
+          var wtx = mine.filter(function (t) { return weekOfMonth(t.date) === w; });
+          weeks.push({
+            week: w, range: weekRange(mKey, w),
+            real: sum(wtx, function (t) { return t.amount; }),
+            count: wtx.length,
+            planMin: plan.weekly ? plan.weekly.min : null,
+            planMax: plan.weekly ? plan.weekly.max : null
+          });
+        }
+
+        var byMerchant = {};
+        mine.forEach(function (t) {
+          var k = (t.merchant || '(sin nombre)').trim();
+          if (!byMerchant[k]) byMerchant[k] = { merchant: k, total: 0, count: 0 };
+          byMerchant[k].total = r2(byMerchant[k].total + t.amount);
+          byMerchant[k].count++;
+        });
+        var merchants = Object.keys(byMerchant).map(function (k) { return byMerchant[k]; })
+          .sort(function (a, b) { return b.total - a.total; });
+
+        return {
+          id: it.id, name: it.name, hint: it.hint, kind: it.kind,
+          fundId: it.fundId || null, debtId: it.debtId || null,
+          plan: plan, real: real, count: mine.length,
+          weeks: weeks, merchants: merchants,
+          status: itemStatus(cat.kind, it, plan, real)
+        };
+      });
+
+      return {
+        id: cat.id, title: cat.title, kind: cat.kind, items: items,
+        planMin: sum(items, function (i) { return i.plan.min; }),
+        planMax: sum(items, function (i) { return i.plan.max; }),
+        real: sum(items, function (i) { return i.real; })
+      };
+    });
+
+    var byKind = function (k) { return cats.filter(function (c) { return c.kind === k; }); };
+    var operating = cats.filter(function (c) { return ['fixed', 'weekly', 'variable'].indexOf(c.kind) >= 0; });
+
+    return {
+      month: mKey, label: monthLabel(mKey), weeks: wk, cats: cats,
+      income:  agg(byKind('income')),
+      fixed:   agg(byKind('fixed')),
+      weekly:  agg(byKind('weekly')),
+      variable:agg(byKind('variable')),
+      debt:    agg(byKind('debt')),
+      saving:  agg(byKind('saving')),
+      operating: agg(operating)
+    };
+
+    function agg(list) {
+      return {
+        planMin: sum(list, function (c) { return c.planMin; }),
+        planMax: sum(list, function (c) { return c.planMax; }),
+        real: sum(list, function (c) { return c.real; })
+      };
+    }
+  }
+
+  function itemStatus(catKind, it, plan, real) {
+    if (catKind === 'income') {
+      if (plan.max > 0) {
+        if (real >= plan.max) return { code: 'ok', text: 'Cobrado completo' };
+        if (real > 0) return { code: 'warn', text: 'Cobro parcial' };
+        return { code: 'idle', text: 'Sin cobrar' };
+      }
+      return real > 0 ? { code: 'ok', text: 'Ingreso extra' } : { code: 'idle', text: '—' };
+    }
+    if (catKind === 'debt' || catKind === 'saving') {
+      return real > 0 ? { code: 'ok', text: 'Aplicado' } : { code: 'idle', text: 'Pendiente' };
+    }
+    if (it.kind === 'fund') {
+      return real > 0 ? { code: 'fund', text: 'Cargado al fondo' } : { code: 'idle', text: 'Sin uso' };
+    }
+    /* Gasto normal. Un pago fijo correcto NO es una alerta. */
+    if (plan.max === 0) {
+      return real > 0 ? { code: 'over', text: 'Fuera de plan' } : { code: 'ok', text: 'En $0 (meta)' };
+    }
+    if (real === 0) return { code: 'idle', text: 'Sin gasto' };
+    if (real > plan.max) return { code: 'over', text: 'Excedido +' + money(real - plan.max) };
+    /* Un pago fijo dentro de su rango es correcto, no una alerta. */
+    if (catKind === 'fixed' || it.kind === 'fixed') return { code: 'ok', text: 'Pagado' };
+    if (real >= plan.max * 0.95) return { code: 'warn', text: 'Al límite' };
+    return { code: 'ok', text: 'En rango' };
+  }
+
+  /* ========================================================================
+     CUADRE DEL MES — el corazón de "totalmente cuadrado"
+     ======================================================================== */
+  function cashflow(state, mKey) {
+    var ro = rollup(state, mKey);
+    var inc = incomeProjection(state, mKey);
+    var funds = fundsTotalMonthly(state);
+    var mins = sum(CFG.DEBTS.filter(function (d) { return isDebtActive(state, d.id, mKey); }), function (d) { return minPay(state, d.id); });
+
+    var planOut = {
+      operatingMin: ro.operating.planMin, operatingMax: ro.operating.planMax,
+      funds: funds, debtMin: mins
+    };
+    var leftMin = r2(inc.projected - planOut.operatingMax - funds - mins); // peor caso de gasto
+    var leftMax = r2(inc.projected - planOut.operatingMin - funds - mins); // mejor caso de gasto
+
+    var realOut = {
+      operating: ro.operating.real, debt: ro.debt.real, saving: ro.saving.real
+    };
+    var realLeft = r2(inc.realTotal - realOut.operating - realOut.debt - realOut.saving);
+
+    var squares = leftMin >= 0;
+    return {
+      month: mKey,
+      income: inc,
+      plan: planOut,
+      headroomWorst: leftMin,     // lo que queda para abono extra si gastas el máximo
+      headroomBest: leftMax,      // si gastas el mínimo
+      squares: squares,
+      gap: squares ? 0 : Math.abs(leftMin),
+      real: realOut,
+      realUnassigned: realLeft,
+      debtBudget: r2(mins + Math.max(0, leftMin))
+    };
+  }
+
+  function isDebtActive(state, debtId, mKey) {
+    var b = debtBalanceAt(state, debtId, mKey);
+    if (b === null) return true;   // Apple Card sin saldo: su mínimo sigue saliendo
+    return b.balance > 0 || (CFG.debtById[debtId].balance == null);
+  }
+
+  /* ========================================================================
+     AMORTIZACIÓN AVALANCHA
+     ======================================================================== */
+  /* Avalancha de verdad: manda el APR que el usuario capturó, no un orden
+     escrito a mano. Si falta el APR se usa la prioridad del catálogo. */
+  function avalancheOrder(a, b) {
+    var aa = a.apr == null ? -1 : a.apr, bb = b.apr == null ? -1 : b.apr;
+    if (aa !== bb) return bb - aa;
+    return a.priority - b.priority;
+  }
+
+  function amortize(state, opts) {
+    opts = opts || {};
+    var start = opts.startMonth || CFG.PLAN.startMonth;
+    var nMonths = opts.months || CFG.PLAN.months;
+    var extraFlat = Number(opts.extraPerMonth) || 0;
+    var lumps = opts.lumps || {};                 // { 'YYYY-MM': monto }
+    var cardSpendPerMonth = Number(opts.cardSpendPerMonth) || 0;
+    var basis = opts.basis || 'worst';            // worst = gasto máximo, best = gasto mínimo
+    var useRealPayments = opts.useRealPayments !== false;
+
+    /* Estado inicial desde el último saldo real */
+    var live = CFG.DEBTS.map(function (d) {
+      var bal = debtBalanceAt(state, d.id, start);
+      return {
+        id: d.id, name: d.name, kind: d.kind, priority: d.priority,
+        apr: apr(state, d.id), min: minPay(state, d.id),
+        balance: bal === null ? null : bal.balance,
+        unknown: bal === null,
+        paidOffMonth: null
+      };
+    }).sort(avalancheOrder);
+
+    var months = monthList(start, nMonths);
+    var schedule = [], totalInterest = 0, totalToSavings = 0, totalPaid = 0;
+    var savings = r2(((state.fundOverrides || {}).__emergency || {}).seed || 0);
+
+    months.forEach(function (mKey) {
+      var cf = cashforMonth(mKey);
+      var pool = r2(cf.pool + extraFlat + (Number(lumps[mKey]) || 0));
+      var row = { month: mKey, label: monthLabel(mKey), pool: pool, interest: 0, paid: 0, lines: {}, toSavings: 0, squares: cf.squares, gap: cf.gap };
+
+      /* Compras nuevas en tarjeta (escenario "si sigo usando la tarjeta") */
+      if (cardSpendPerMonth > 0) {
+        var card = live.filter(function (d) { return d.kind === 'card' && !d.unknown; })[0];
+        if (card) card.balance = r2(card.balance + cardSpendPerMonth);
+      }
+
+      /* Interés del mes */
+      live.forEach(function (d) {
+        if (d.unknown || d.balance <= 0) return;
+        var i = d.apr == null ? 0 : r2(d.balance * (d.apr / 100 / 12));
+        d.balance = r2(d.balance + i);
+        row.interest = r2(row.interest + i);
+        row.lines[d.id] = { interest: i, payment: 0, balance: d.balance };
+      });
+      totalInterest = r2(totalInterest + row.interest);
+
+      /* Pagos reales capturados tienen prioridad sobre la proyección */
+      var realPays = useRealPayments ? debtPaymentsReal(state, mKey) : { byDebt: {}, extra: 0 };
+      var spent = 0;
+      live.forEach(function (d) {
+        var rp = realPays.byDebt[d.id];
+        if (rp && !d.unknown && d.balance > 0) {
+          var p = Math.min(d.balance, rp);
+          d.balance = r2(d.balance - p); spent = r2(spent + p);
+          line(row, d).payment = r2(line(row, d).payment + p);
+          line(row, d).balance = d.balance;
+          line(row, d).real = true;
+        }
+      });
+      if (realPays.extra) {
+        var tgt = live.filter(function (d) { return !d.unknown && d.balance > 0; })[0];
+        if (tgt) {
+          var pe = Math.min(tgt.balance, realPays.extra);
+          tgt.balance = r2(tgt.balance - pe); spent = r2(spent + pe);
+          line(row, tgt).payment = r2(line(row, tgt).payment + pe);
+          line(row, tgt).balance = tgt.balance;
+        }
+      }
+
+      var available = r2(Math.max(0, pool - spent));
+
+      /* 1) mínimos de las que NO son el objetivo */
+      var active = live.filter(function (d) { return !d.unknown && d.balance > 0; });
+      var target = active[0];
+      active.forEach(function (d) {
+        if (d === target) return;
+        var p = Math.min(d.balance, d.min, available);
+        if (p <= 0) return;
+        d.balance = r2(d.balance - p); available = r2(available - p);
+        line(row, d).payment = r2(line(row, d).payment + p); line(row, d).balance = d.balance;
+      });
+      /* 2) todo lo que sobra al objetivo (avalancha) */
+      if (target && available > 0) {
+        var pt = Math.min(target.balance, available);
+        target.balance = r2(target.balance - pt); available = r2(available - pt);
+        line(row, target).payment = r2(line(row, target).payment + pt); line(row, target).balance = target.balance;
+      }
+      /* 3) si aún sobra, cae en cascada a las siguientes */
+      live.forEach(function (d) {
+        if (d.unknown || d.balance <= 0 || available <= 0) return;
+        var p = Math.min(d.balance, available);
+        d.balance = r2(d.balance - p); available = r2(available - p);
+        line(row, d).payment = r2(line(row, d).payment + p); line(row, d).balance = d.balance;
+      });
+
+      /* 4) el excedente NO se evapora: se va al ahorro */
+      row.toSavings = r2(available);
+      savings = r2(savings + row.toSavings);
+      totalToSavings = r2(totalToSavings + row.toSavings);
+
+      live.forEach(function (d) {
+        if (!d.unknown && d.balance <= 0 && !d.paidOffMonth && line(row, d).payment > 0) d.paidOffMonth = mKey;
+      });
+
+      row.paid = r2(spent + Object.keys(row.lines).reduce(function (s, k) { return s + row.lines[k].payment; }, 0) - spent);
+      totalPaid = r2(totalPaid + row.paid);
+      row.balances = {};
+      live.forEach(function (d) { row.balances[d.id] = d.unknown ? null : d.balance; });
+      row.totalDebt = sum(live.filter(function (d) { return !d.unknown; }), function (d) { return d.balance; });
+      row.savings = savings;
+      row.minReserved = sum(live.filter(function (d) { return d.unknown; }), function (d) { return d.min; });
+      schedule.push(row);
+    });
+
+    var freeMonth = null;
+    for (var i = 0; i < schedule.length; i++) {
+      if (schedule[i].totalDebt <= 0) { freeMonth = schedule[i].month; break; }
+    }
+
+    return {
+      schedule: schedule, totalInterest: totalInterest, totalPaid: totalPaid,
+      totalToSavings: totalToSavings, freeMonth: freeMonth,
+      monthsToFree: freeMonth ? monthDiff(start, freeMonth) + 1 : null,
+      payoff: live.reduce(function (acc, d) { acc[d.id] = d.paidOffMonth; return acc; }, {}),
+      unknownDebts: live.filter(function (d) { return d.unknown; }).map(function (d) { return d.id; }),
+      endBalances: live.reduce(function (acc, d) { acc[d.id] = d.unknown ? null : d.balance; return acc; }, {})
+    };
+
+    function line(row, d) {
+      if (!row.lines[d.id]) row.lines[d.id] = { interest: 0, payment: 0, balance: d.balance };
+      return row.lines[d.id];
+    }
+    function cashforMonth(mKey) {
+      var cf = cashflow(state, mKey);
+      var head = basis === 'best' ? cf.headroomBest : cf.headroomWorst;
+      return { pool: r2(cf.plan.debtMin + Math.max(0, head)), squares: cf.squares, gap: cf.gap };
+    }
+  }
+
+  /* ========================================================================
+     SIMULADOR: ¿qué pasa si recorto X al mes?
+     ======================================================================== */
+  function whatIf(state, opts) {
+    var base = amortize(state, { basis: (opts && opts.basis) || 'worst', months: 120 });
+    var test = amortize(state, {
+      basis: (opts && opts.basis) || 'worst', months: 120,
+      extraPerMonth: (opts && opts.extraPerMonth) || 0,
+      lumps: (opts && opts.lumps) || {}
+    });
+    return {
+      base: { freeMonth: base.freeMonth, months: base.monthsToFree, interest: base.totalInterest },
+      test: { freeMonth: test.freeMonth, months: test.monthsToFree, interest: test.totalInterest },
+      monthsSaved: (base.monthsToFree != null && test.monthsToFree != null) ? base.monthsToFree - test.monthsToFree : null,
+      interestSaved: r2(base.totalInterest - test.totalInterest)
+    };
+  }
+
+  /* ========================================================================
+     HISTORIAL Y PLAN DE RECORTES — "de dónde sacar"
+     ======================================================================== */
+  function trailing(state, mKey, nMonths) {
+    nMonths = nMonths || 3;
+    var keys = [];
+    for (var i = 1; i <= nMonths; i++) keys.push(addMonths(mKey, -i));
+    var out = {};
+    Object.keys(CFG.itemsById).forEach(function (id) {
+      var tot = 0, months = 0;
+      keys.forEach(function (k) {
+        var t = sum((state.transactions || []).filter(function (x) { return x.subId === id && monthKey(x.date) === k; }), function (x) { return x.amount; });
+        if (t > 0) months++;
+        tot = r2(tot + t);
+      });
+      out[id] = { total: tot, avg: r2(tot / nMonths), monthsWithSpend: months, window: keys };
+    });
+    return out;
+  }
+
+  function cutPlan(state, mKey, nMonths) {
+    var tr = trailing(state, mKey, nMonths || 3);
+    var rows = [];
+    CFG.CATALOG.forEach(function (cat) {
+      if (['weekly', 'variable'].indexOf(cat.kind) < 0) return;
+      cat.items.forEach(function (it) {
+        if (it.kind === 'fund') return;
+        var plan = effectivePlan(state, mKey, it.id);
+        var avg = tr[it.id].avg;
+        /* Un promedio mensual no se compara contra un tope de 5 semanas:
+           en las categorías semanales todo se normaliza a semanas. */
+        var cap = plan.max, avgCmp = avg, unit = 'mes';
+        if (plan.weekly) {
+          var wAvg = r2(tr[it.id].total / tr[it.id].window.reduce(function (s2, k) { return s2 + weeksInMonth(k); }, 0));
+          cap = plan.weekly.max; avgCmp = wAvg; unit = 'semana';
+        }
+        var overUnit = r2(avgCmp - cap);
+        if (overUnit <= 0.25) return;
+        var recoverable = plan.weekly ? r2(overUnit * weeksInMonth(mKey)) : overUnit;
+        rows.push({
+          id: it.id, name: it.name, hint: it.hint, catTitle: cat.title, unit: unit,
+          avg: avgCmp, cap: cap, recoverable: recoverable
+        });
+      });
+    });
+    rows.sort(function (a, b) { return b.recoverable - a.recoverable; });
+    var totalRecoverable = sum(rows, function (r) { return r.recoverable; });
+    var sim = totalRecoverable > 0 ? whatIf(state, { extraPerMonth: totalRecoverable }) : null;
+    return { rows: rows, totalRecoverable: totalRecoverable, impact: sim };
+  }
+
+  /* Top comercios del mes, de toda la categoría o global: "cada salida" */
+  function merchantReport(state, mKey, filter) {
+    var txs = (state.transactions || []).filter(function (t) {
+      if (monthKey(t.date) !== mKey || t.type !== 'expense') return false;
+      if (!filter) return true;
+      if (filter.catId) return CFG.itemsById[t.subId] && CFG.itemsById[t.subId].catId === filter.catId;
+      if (filter.subId) return t.subId === filter.subId;
+      return true;
+    });
+    var m = {};
+    txs.forEach(function (t) {
+      var k = (t.merchant || '(sin nombre)').trim().toLowerCase();
+      if (!m[k]) m[k] = { merchant: (t.merchant || '(sin nombre)').trim(), total: 0, count: 0, items: {} };
+      m[k].total = r2(m[k].total + t.amount);
+      m[k].count++;
+      m[k].items[t.subId] = true;
+    });
+    return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.total - a.total; });
+  }
+
+  /* ========================================================================
+     ALERTAS — lo que el tablero debe gritar
+     ======================================================================== */
+  function alerts(state, mKey) {
+    var out = [];
+    var cf = cashflow(state, mKey);
+    var ro = rollup(state, mKey);
+    var cards = cardActivity(state, mKey);
+
+    if (!cf.squares) {
+      out.push({ level: 'danger', title: 'Tu plan no cuadra este mes',
+        text: 'Con el ingreso proyectado de ' + money(cf.income.projected) + ' y tus topes máximos, faltan ' +
+              money(cf.gap) + '. Tienes que recortar ese monto o el mes se cubre con tarjeta.' });
+    }
+    CFG.DEBTS.forEach(function (d) {
+      var act = cards[d.id];
+      if (act && act.purchases > 0) {
+        out.push({ level: act.purchases > act.payments ? 'danger' : 'warn',
+          title: 'Compraste ' + money(act.purchases) + ' con ' + d.name.split('·')[0].trim(),
+          text: act.purchases > act.payments
+            ? 'Pagaste ' + money(act.payments) + ' y cargaste ' + money(act.purchases) + ': tu deuda SUBIÓ ' + money(act.purchases - act.payments) + ' este mes.'
+            : 'Cubierto por tus pagos de ' + money(act.payments) + '.' });
+      }
+      if (CFG.debtById[d.id].needsInput && debtBalanceAt(state, d.id, mKey) === null) {
+        out.push({ level: 'warn', title: 'Falta el saldo de ' + d.name,
+          text: CFG.debtById[d.id].note });
+      }
+    });
+    if (cf.income.isFiveCheckMonth) {
+      out.push({ level: 'good', title: 'Mes de 5 cheques',
+        text: 'Este mes cobras ' + cf.income.expectedChecks + ' veces. El cheque extra (~' + money(cf.income.avgCheck) +
+              ') no es para gastar: mándalo a 10.5 Abono extraordinario.' });
+    }
+    /* Los excesos por categoría van en UN solo aviso: la lista de arriba es
+       para lo que cambia tu plan, no para repetir la tabla del mes. */
+    var over = [];
+    ro.cats.forEach(function (c) {
+      if (['weekly', 'variable'].indexOf(c.kind) < 0) return;
+      c.items.forEach(function (i) {
+        if (i.status.code === 'over' && i.real > 0) {
+          over.push({ name: i.name, real: i.real, cap: i.plan.max, by: r2(i.real - i.plan.max) });
+        }
+      });
+    });
+    if (over.length) {
+      over.sort(function (a, b) { return b.by - a.by; });
+      var tot = sum(over, function (o) { return o.by; });
+      out.push({ level: 'warn',
+        title: over.length === 1 ? '1 categoría por encima de su tope' : over.length + ' categorías por encima de su tope (' + money(tot) + ' de más)',
+        text: over.slice(0, 6).map(function (o) {
+          return o.name + ': ' + money(o.real) + ' de ' + money(o.cap) + ' (+' + money(o.by) + ')';
+        }).join(' · ') + (over.length > 6 ? ' · y ' + (over.length - 6) + ' más' : '') });
+    }
+    var fnd = fundsState(state, mKey).filter(function (f) { return f.active && f.balance < 0; });
+    fnd.forEach(function (f) {
+      out.push({ level: 'warn', title: 'Fondo sobregirado: ' + f.name,
+        text: 'Gastaste ' + money(f.spent) + ' y solo has aportado ' + money(f.contributed) + '. Faltan ' + money(-f.balance) + '.' });
+    });
+    return out;
+  }
+
+  function money(n) {
+    return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  var API = {
+    r2: r2, sum: sum, money: money, clamp: clamp,
+    monthKey: monthKey, monthLabel: monthLabel, monthLabelLong: monthLabelLong,
+    addMonths: addMonths, monthList: monthList, monthDiff: monthDiff,
+    daysInMonth: daysInMonth, weekOfMonth: weekOfMonth, weeksInMonth: weeksInMonth,
+    weekRange: weekRange, paydaysInMonth: paydaysInMonth, todayISO: todayISO,
+    effectivePlan: effectivePlan, incomeProjection: incomeProjection, avgCheck: avgCheck,
+    checksRegistered: checksRegistered, cardActivity: cardActivity,
+    debtPaymentsReal: debtPaymentsReal, debtBalanceAt: debtBalanceAt,
+    apr: apr, minPay: minPay, isDebtActive: isDebtActive,
+    fundMonthly: fundMonthly, fundsTotalMonthly: fundsTotalMonthly, fundsState: fundsState,
+    rollup: rollup, cashflow: cashflow, amortize: amortize, whatIf: whatIf,
+    trailing: trailing, cutPlan: cutPlan, merchantReport: merchantReport, alerts: alerts
+  };
+
+  root.FinEngine = API;
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

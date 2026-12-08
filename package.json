@@ -1,0 +1,10 @@
+{
+  "name": "finanzas-pro-control-maestro",
+  "version": "3.0.0",
+  "description": "Control financiero personal con ingreso semanal variable, topes semanales, fondos de reserva y plan de salida de deudas por avalancha.",
+  "private": true,
+  "scripts": {
+    "test": "node tests/engine.test.js && node tests/storage.test.js"
+  },
+  "license": "MIT"
+}

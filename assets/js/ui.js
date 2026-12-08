@@ -1,0 +1,289 @@
+/* ============================================================================
+   ui.js — Render. Todo el texto del usuario pasa por esc(): ni un innerHTML
+   crudo. Devuelve cadenas HTML; app.js las monta y conecta los eventos.
+   ============================================================================ */
+(function (root) {
+  'use strict';
+  var CFG = root.FinConfig, E = root.FinEngine;
+  var M = E.money;
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function attr(s) { return esc(s); }
+  function pct(a, b) { return b > 0 ? Math.min(100, (a / b) * 100) : (a > 0 ? 100 : 0); }
+  function barCls(real, cap, kind) {
+    if (kind === 'income' || kind === 'saving' || kind === 'debt') return 'g';
+    if (cap <= 0) return real > 0 ? 'o' : '';
+    if (real > cap) return 'o';
+    if (real >= cap * 0.95) return 'w';
+    return '';
+  }
+  var BADGE = { ok: 'b-ok', warn: 'b-warn', over: 'b-over', idle: 'b-idle', fund: 'b-fund' };
+  function badge(st) { return '<span class="badge ' + (BADGE[st.code] || 'b-idle') + '">' + esc(st.text) + '</span>'; }
+  function signed(n) { return (n < 0 ? '−' : '') + M(Math.abs(n)); }
+  function cls(n) { return n < 0 ? 'neg' : n > 0 ? 'pos' : 'mut'; }
+
+  /* ======================= TILES SUPERIORES ======================= */
+  function tiles(state, mKey) {
+    var cf = E.cashflow(state, mKey);
+    var ro = E.rollup(state, mKey);
+    var am = state.__amort;
+    var row = am.schedule[E.monthDiff(CFG.PLAN.startMonth, mKey)] || am.schedule[0];
+    var inc = cf.income;
+
+    var t = [];
+    t.push(tile('Ingreso del mes', M(inc.realTotal),
+      inc.receivedChecks + ' de ' + inc.expectedChecks + ' cheques · proyección ' + M(inc.projected),
+      inc.isFiveCheckMonth ? 'fine' : ''));
+    t.push(tile('Gasto operativo real', M(ro.operating.real),
+      'Tope del mes ' + M(ro.operating.planMax) + ' · usado ' + Math.round(pct(ro.operating.real, ro.operating.planMax)) + '%',
+      ro.operating.real > ro.operating.planMax ? 'alarm' : ''));
+    var pend = inc.pendingChecks;
+    t.push(tile('Saldo real a hoy', signed(cf.realUnassigned),
+      pend > 0 ? 'Cobrado menos lo que ya salió · faltan ' + pend + ' cheque(s) por ' + M(E.r2(pend * inc.avgCheck))
+               : 'Cobrado menos todo lo que salió · mes completo',
+      cf.realUnassigned < 0 && pend === 0 ? 'alarm' : ''));
+    t.push(tile('Deuda total', row.totalDebt > 0 ? M(row.totalDebt) : '$0.00 — LIBRE',
+      am.freeMonth ? 'Libre de deudas: ' + E.monthLabel(am.freeMonth) + ' (' + am.monthsToFree + ' meses)' : 'Con este plan no se liquida en el horizonte',
+      row.totalDebt > 0 ? '' : 'fine'));
+    t.push(tile('Margen para abonar', signed(cf.headroomWorst),
+      cf.squares ? 'Después de topes máximos y mínimos de deuda' : 'FALTAN ' + M(cf.gap) + ' para que el mes cuadre',
+      cf.squares ? 'fine' : 'alarm'));
+    return '<div class="tiles">' + t.join('') + '</div>';
+
+    function tile(lab, val, hint, mod) {
+      return '<div class="tile ' + mod + '"><div class="lab">' + esc(lab) + '</div>' +
+             '<div class="val">' + esc(val) + '</div><div class="hint">' + esc(hint) + '</div></div>';
+    }
+  }
+
+  /* ======================= AVISOS ======================= */
+  function notes(state, mKey, extra) {
+    var list = E.alerts(state, mKey).concat(extra || []);
+    if (!list.length) return '';
+    var icon = { danger: '!', warn: '▲', good: '★', info: 'i' };
+    return '<div class="notes">' + list.map(function (a) {
+      return '<div class="note ' + esc(a.level) + '"><span class="ic">' + esc(icon[a.level] || 'i') + '</span>' +
+             '<span><b>' + esc(a.title) + '</b><span class="sm mut">' + esc(a.text) + '</span></span></div>';
+    }).join('') + '</div>';
+  }
+
+  /* ======================= SEMÁFORO SEMANAL ======================= */
+  function weekTraffic(state, mKey) {
+    var ro = E.rollup(state, mKey);
+    var wk = ro.weeks;
+    var today = E.todayISO();
+    var curWeek = E.monthKey(today) === mKey ? E.weekOfMonth(today) : 0;
+
+    var blocks = [];
+    for (var w = 1; w <= wk; w++) {
+      var real = 0, cap = 0, rng = E.weekRange(mKey, w);
+      ro.cats.forEach(function (c) {
+        if (c.kind !== 'weekly') return;
+        c.items.forEach(function (i) {
+          var wd = i.weeks[w - 1];
+          real += wd ? wd.real : 0;
+          cap += i.plan.weekly ? i.plan.weekly.max : 0;
+        });
+      });
+      real = E.r2(real); cap = E.r2(cap);
+      var left = E.r2(cap - real);
+      blocks.push('<div class="wk' + (w === curWeek ? ' cur' : '') + '">' +
+        '<div class="wkh">Semana ' + w + ' <span class="mut">(' + rng.from + '–' + rng.to + ')</span></div>' +
+        '<div class="wkv">' + M(real) + '</div>' +
+        '<div class="xs ' + cls(left) + '">' + (left >= 0 ? 'quedan ' + M(left) : 'pasado ' + M(-left)) + ' de ' + M(cap) + '</div>' +
+        '<div class="bar"><i class="' + barCls(real, cap) + '" style="width:' + pct(real, cap) + '%"></i></div>' +
+        '</div>');
+    }
+    return '<div class="card"><h2>Semáforo semanal — súper y salidas a comer' +
+      '<span class="mut sm">tope de ' + M(weekCap(state, mKey)) + ' por semana</span></h2>' +
+      '<div class="weeks">' + blocks.join('') + '</div></div>';
+  }
+  function weekCap(state, mKey) {
+    var c = 0;
+    CFG.CATALOG.forEach(function (cat) {
+      if (cat.kind !== 'weekly') return;
+      cat.items.forEach(function (i) {
+        var p = E.effectivePlan(state, mKey, i.id);
+        if (p.weekly) c += p.weekly.max;
+      });
+    });
+    return E.r2(c);
+  }
+
+  /* ======================= FORMULARIO DE CAPTURA ======================= */
+  function captureForm(state, mKey) {
+    var opts = CFG.CATALOG.map(function (c) {
+      return '<optgroup label="' + attr(c.id + '. ' + c.title) + '">' + c.items.map(function (i) {
+        return '<option value="' + attr(i.id) + '">' + esc(i.id + ' ' + i.name) + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('');
+    var accs = CFG.ACCOUNTS.map(function (a) {
+      return '<option value="' + attr(a.id) + '">' + esc(a.name) + (a.affectsDebt ? ' — sube tu deuda' : '') + '</option>';
+    }).join('');
+    var today = E.todayISO();
+    var def = E.monthKey(today) === mKey ? today : mKey + '-01';
+
+    return '<div class="card">' +
+      '<h2>Registrar movimiento <span class="mut sm">la fecha decide el mes y la semana</span></h2>' +
+      '<form id="txForm" autocomplete="off">' +
+      '<input type="hidden" id="fId" value="">' +
+      '<div class="row2">' +
+        '<div class="fld"><label for="fDate">Fecha</label><input type="date" id="fDate" value="' + attr(def) + '" required></div>' +
+        '<div class="fld"><label for="fAmount">Monto ($)</label><input type="number" id="fAmount" step="0.01" min="0.01" placeholder="0.00" required inputmode="decimal"></div>' +
+      '</div>' +
+      '<div class="fld"><label for="fSub">¿Dónde se suma?</label><select id="fSub" required>' + opts + '</select>' +
+        '<div class="chips" id="quickChips"></div></div>' +
+      '<div class="fld"><label for="fMerchant">Comercio o descripción</label><input type="text" id="fMerchant" list="merchantList" placeholder="Sam\'s Club, Maverik, cheque OX Glass…" required>' +
+        '<datalist id="merchantList"></datalist></div>' +
+      '<div class="fld"><label for="fAccount">Cuenta o método</label><select id="fAccount">' + accs + '</select></div>' +
+      '<div class="fld"><label for="fNote">Nota (opcional)</label><input type="text" id="fNote" placeholder="compra de carne quincenal, abono con taxes…"></div>' +
+      '<div class="row2"><button type="submit" class="btn btn-pri" style="justify-content:center">Guardar</button>' +
+      '<button type="button" class="btn" id="fCancel" style="justify-content:center">Limpiar</button></div>' +
+      '</form></div>';
+  }
+
+  /* ======================= LISTA DE MOVIMIENTOS ======================= */
+  function txList(state, mKey, filterSub) {
+    var txs = (state.transactions || []).filter(function (t) {
+      return E.monthKey(t.date) === mKey && (!filterSub || t.subId === filterSub);
+    }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+
+    var head = '<div class="card"><h2>Movimientos de ' + esc(E.monthLabel(mKey)) +
+      ' <span class="mut sm">' + txs.length + ' registros · ' + M(E.sum(txs, function (t) { return t.amount; })) + '</span></h2>';
+
+    if (!txs.length) {
+      return head + '<div class="empty">Sin movimientos en ' + esc(E.monthLabel(mKey)) +
+        '.<br>Captura tu primer cheque o recibo en el formulario.</div></div>';
+    }
+    var rows = txs.map(function (t) {
+      var it = CFG.itemsById[t.subId] || { name: '?' };
+      var acc = CFG.accountById[t.account] || { short: t.account, affectsDebt: null };
+      var isIn = it.catId === '1';
+      return '<tr>' +
+        '<td class="xs"><span class="b">' + esc(t.date.slice(5)) + '</span><br><span class="mut">S' + E.weekOfMonth(t.date) + '</span></td>' +
+        '<td><span class="b">' + esc(t.merchant || '—') + '</span>' +
+          (t.needsReview ? ' <span class="badge b-warn">clasificar</span>' : '') +
+          '<br><span class="xs mut">' + esc(t.subId + ' ' + it.name) + '</span>' +
+          '<br><span class="xs" style="color:' + (acc.affectsDebt ? 'var(--critical-text)' : 'var(--ink-2)') + '">' + esc(acc.short) +
+          (acc.affectsDebt ? ' · sube deuda' : '') + '</span>' +
+          (t.note ? '<br><span class="xs mut">' + esc(t.note) + '</span>' : '') + '</td>' +
+        '<td class="num ' + (isIn ? 'pos' : '') + '">' + (isIn ? '+' : '') + M(t.amount) + '</td>' +
+        '<td style="white-space:nowrap">' +
+          '<button class="btn btn-sm" data-edit="' + attr(t.id) + '" title="Editar">✎</button> ' +
+          '<button class="btn btn-sm btn-danger" data-del="' + attr(t.id) + '" title="Borrar">✕</button></td>' +
+        '</tr>';
+    }).join('');
+    return head + '<div class="tscroll" style="max-height:520px;overflow-y:auto"><table>' +
+      '<thead><tr><th>Fecha</th><th>Detalle</th><th class="num">Monto</th><th></th></tr></thead><tbody>' +
+      rows + '</tbody></table></div></div>';
+  }
+
+  /* ======================= DESGLOSE DEL MES ======================= */
+  function monthBreakdown(state, mKey) {
+    var ro = E.rollup(state, mKey);
+    var rows = [];
+    ro.cats.forEach(function (c) {
+      var diff = c.kind === 'income' ? E.r2(c.real - c.planMax) : E.r2(c.planMax - c.real);
+      rows.push('<tr class="cat"><td colspan="2">' + esc(c.id + '. ' + c.title) + '</td>' +
+        '<td class="num">' + M(c.planMin) + '</td><td class="num">' + M(c.planMax) + '</td>' +
+        '<td class="num cell-real">' + M(c.real) + '</td>' +
+        '<td class="num ' + cls(diff) + '">' + signed(diff) + '</td><td></td></tr>');
+
+      c.items.forEach(function (i) {
+        var d = c.kind === 'income' ? E.r2(i.real - i.plan.max) : E.r2(i.plan.max - i.real);
+        var wkTxt = i.plan.weekly ? M(i.plan.weekly.min) + '–' + M(i.plan.weekly.max) + '/sem × ' + i.plan.weeks : '';
+        var fund = i.fundId ? ' <span class="badge b-fund">' + esc(CFG.fundById[i.fundId].name) + '</span>' : '';
+        rows.push('<tr class="sub"><td style="min-width:260px">' +
+          '<span>' + esc(i.id + ' ' + i.name) + '</span>' + fund +
+          (i.hint ? '<br><span class="xs mut">' + esc(i.hint) + '</span>' : '') +
+          (i.plan.max > 0 ? '<div class="bar"><i class="' + barCls(i.real, i.plan.max, c.kind) + '" style="width:' + pct(i.real, i.plan.max) + '%"></i></div>' : '') +
+          '</td>' +
+          '<td class="xs mut">' + esc(wkTxt) + (i.count ? '<br>' + i.count + ' mov.' : '') + '</td>' +
+          '<td class="num">' + M(i.plan.min) + '</td><td class="num">' + M(i.plan.max) + '</td>' +
+          '<td class="num cell-real">' + (i.real ? '<button class="btn btn-sm" data-drill="' + attr(i.id) + '">' + M(i.real) + '</button>' : M(0)) + '</td>' +
+          '<td class="num ' + cls(d) + '">' + signed(d) + '</td>' +
+          '<td>' + badge(i.status) + '</td></tr>');
+      });
+    });
+
+    var opDiff = E.r2(ro.operating.planMax - ro.operating.real);
+    rows.push('<tr class="tot"><td colspan="2">GASTO OPERATIVO TOTAL (2 a 9)</td>' +
+      '<td class="num">' + M(ro.operating.planMin) + '</td><td class="num">' + M(ro.operating.planMax) + '</td>' +
+      '<td class="num">' + M(ro.operating.real) + '</td><td class="num ' + cls(opDiff) + '">' + signed(opDiff) + '</td>' +
+      '<td>' + (ro.operating.real <= ro.operating.planMax ? '<span class="badge b-ok">Bajo control</span>' : '<span class="badge b-over">Sobre tope</span>') + '</td></tr>');
+
+    return '<div class="card"><h2>Plan contra real — ' + esc(E.monthLabelLong(mKey)) +
+      '<span class="mut sm">' + ro.weeks + ' semanas · toca un monto real para ver los comercios</span></h2>' +
+      '<div class="tscroll"><table><thead><tr>' +
+      '<th>Categoría / sub-ítem</th><th>Detalle</th><th class="num">Mín. plan</th><th class="num">Máx. plan</th>' +
+      '<th class="num">Real</th><th class="num">Diferencia</th><th>Estado</th>' +
+      '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div></div>';
+  }
+
+  /* ======================= CUADRE ======================= */
+  function reconcile(state, mKey) {
+    var cf = E.cashflow(state, mKey), ro = E.rollup(state, mKey);
+    var inc = cf.income;
+    var lines = [
+      ['Ingreso proyectado del mes', inc.projected, '+', inc.expectedChecks + ' cheques (' + inc.receivedChecks + ' cobrados) al promedio de ' + M(inc.avgCheck)],
+      ['Gasto operativo al tope máximo', cf.plan.operatingMax, '−', 'Lo máximo que permite tu plan en las categorías 2 a 9'],
+      ['Aporte a fondos de reserva', cf.plan.funds, '−', 'DMV, aceite, reparaciones, regalos, picos de luz, imprevistos'],
+      ['Mínimos obligatorios de deuda', cf.plan.debtMin, '−', 'Lo que el banco exige cada mes sin falta']
+    ];
+    var body = lines.map(function (l) {
+      return '<tr><td>' + esc(l[0]) + '<br><span class="xs mut">' + esc(l[3]) + '</span></td>' +
+        '<td class="num b">' + esc(l[2]) + ' ' + M(l[1]) + '</td></tr>';
+    }).join('');
+
+    var verdict = cf.squares
+      ? '<tr class="tot"><td>MARGEN LIBRE PARA ABONO EXTRA<br><span class="xs mut">Mándalo a 10.5 y la fecha de salida se adelanta</span></td>' +
+        '<td class="num b pos">' + M(cf.headroomWorst) + '</td></tr>'
+      : '<tr class="tot"><td>EL MES NO CUADRA<br><span class="xs mut">Tienes que recortar este monto o se cubre con tarjeta y la deuda sube</span></td>' +
+        '<td class="num b neg">faltan ' + M(cf.gap) + '</td></tr>';
+
+    var best = '<tr><td class="xs mut">Si gastas el mínimo en todo, el margen sube a</td><td class="num ' + cls(cf.headroomBest) + '">' + signed(cf.headroomBest) + '</td></tr>';
+
+    /* Cuadre de lo REAL ya ocurrido */
+    var realRows = '<tr><td>Cobrado real</td><td class="num pos">+ ' + M(inc.realTotal) + '</td></tr>' +
+      '<tr><td>Gasto operativo real</td><td class="num">− ' + M(cf.real.operating) + '</td></tr>' +
+      '<tr><td>Pagos a deuda registrados</td><td class="num">− ' + M(cf.real.debt) + '</td></tr>' +
+      '<tr><td>Ahorro registrado</td><td class="num">− ' + M(cf.real.saving) + '</td></tr>' +
+      '<tr class="tot"><td>SIN ASIGNAR</td><td class="num ' + cls(cf.realUnassigned) + '">' + signed(cf.realUnassigned) + '</td></tr>';
+
+    return '<div class="card"><h2>Cuadre del mes <span class="mut sm">todo tiene que sumar; si no, lo dice</span></h2>' +
+      '<div class="grid-3">' +
+      '<div><div class="hint-box">Plan — con el ingreso proyectado</div><table>' + body + best + verdict + '</table></div>' +
+      '<div><div class="hint-box">Real — lo que ya pasó</div><table>' + realRows + '</table></div>' +
+      '<div><div class="hint-box">Días de pago de ' + esc(E.monthLabel(mKey)) + '</div>' +
+      '<p class="sm">' + inc.paydays.map(function (d) { return '<span class="chip">día ' + d + '</span>'; }).join(' ') + '</p>' +
+      '<p class="sm mut" style="margin-top:.5rem">' + (inc.isFiveCheckMonth
+        ? 'Mes de <b>5 cheques</b>: el quinto no es para gastar. Mándalo completo a 10.5 Abono extraordinario.'
+        : 'Mes de 4 cheques: es el mes apretado. Aquí no hay margen para extras.') + '</p></div>' +
+      '</div></div>';
+  }
+
+  /* ======================= COMERCIOS ======================= */
+  function merchants(state, mKey) {
+    var rep = E.merchantReport(state, mKey).slice(0, 25);
+    if (!rep.length) return '';
+    var max = rep[0].total;
+    return '<div class="card"><h2>¿En qué comercio se fue el dinero? <span class="mut sm">' + esc(E.monthLabel(mKey)) + '</span></h2>' +
+      '<div class="tscroll"><table><thead><tr><th>Comercio</th><th class="num">Visitas</th><th class="num">Total</th><th>Peso</th></tr></thead><tbody>' +
+      rep.map(function (r) {
+        return '<tr><td>' + esc(r.merchant) + '</td><td class="num">' + r.count + '</td>' +
+          '<td class="num b">' + M(r.total) + '</td>' +
+          '<td style="min-width:120px"><div class="bar"><i style="width:' + pct(r.total, max) + '%"></i></div></td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+  }
+
+  root.FinUI = {
+    esc: esc, attr: attr, pct: pct, badge: badge, signed: signed, cls: cls, barCls: barCls,
+    tiles: tiles, notes: notes, weekTraffic: weekTraffic, captureForm: captureForm,
+    txList: txList, monthBreakdown: monthBreakdown, reconcile: reconcile, merchants: merchants,
+    weekCap: weekCap
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);

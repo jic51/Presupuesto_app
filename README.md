@@ -1,0 +1,113 @@
+# Finanzas Pro — Control Maestro
+
+App de control financiero personal para una familia con **ingreso semanal variable** y
+**gastos que no son iguales todos los meses**. Libro diario, topes por semana, fondos de
+reserva para lo que cae una vez al año, y un plan de salida de deudas por el método
+avalancha que se recalcula con los saldos reales que captures.
+
+**Abrir la app:** https://jic51.github.io/Presupuesto_app/
+
+Funciona también sin internet: descarga el repositorio y abre `index.html` con doble clic.
+No hay servidor, no hay cuenta, no se envía nada a ningún lado. Los datos viven en el
+`localStorage` de tu navegador y se respaldan con un archivo `.json` que tú descargas.
+
+---
+
+## 1. Para qué sirve, en concreto
+
+| Lo que necesitas | Dónde está |
+|---|---|
+| Saber cuánto entra en total cada mes | Pestaña **Hoy**: cuenta los cheques reales y proyecta los que faltan |
+| Cuánto va en cada categoría y en cada salida | Pestaña **Mes**: plan contra real por sub-ítem, y la tabla de comercios |
+| No pasarme en el súper y en salir a comer | **Semáforo semanal** con lo que queda de la semana, no del mes |
+| Que los arreglos de carro, el DMV y el aceite no me descuadren | **Fondos de reserva**: aportas poco al mes, el gasto sale del fondo |
+| Ver cuánto debo de verdad y cuándo salgo | Pestaña **Deudas**: saldos reales + avalancha + gráfica |
+| De dónde sacar para pagar más rápido | Pestaña **Plan**: compara tu promedio real contra tus topes y lo ordena |
+| Qué pasa si recorto o si llega el reembolso | **Simulador**: te dice cuántos meses antes sales y cuánto interés ahorras |
+
+## 2. El diagnóstico que la app te va a repetir cada mes
+
+Con los datos de 23 estados de cuenta MACU (dic 2024 – nov 2026) y los topes que trae
+por defecto, estas son las cuentas reales:
+
+| | Mes de **5 cheques** | Mes de **4 cheques** |
+|---|---|---|
+| Ingreso proyectado | $3,503.00 | $2,802.40 |
+| Gasto operativo al **mínimo** | −$2,025.66 | −$2,025.66 |
+| Fondos de reserva | −$160.00 | −$160.00 |
+| Mínimos de deuda (incluye Apple Card) | −$1,052.15 | −$1,052.15 |
+| **Queda** | **+$265.19** | **−$435.41** |
+
+**Ocho meses al año tienen 4 jueves de pago.** En esos meses el presupuesto no cierra ni
+gastando el mínimo en todo: faltan entre $360 y $435. Eso —no un gasto puntual— es lo que
+hizo que la Visa pasara de $421.12 en junio de 2026 a $9,040.42 en noviembre. La tarjeta
+estaba tapando un hueco estructural.
+
+Lo que sí sostiene el plan es el **reembolso de impuestos de febrero** (~$7,800 en 2025 y
+2026). Con el gasto al mínimo y sin tocar el reembolso, sales de deudas en **sep 2028
+(22 meses)** pagando $2,329.58 de interés. Aplicando $5,000 del reembolso en feb 2027 y
+feb 2028 sales en **feb 2028: 7 meses antes y $917.90 menos de interés**.
+
+La app no esconde esto: si el mes no cuadra lo dice en rojo y te da el número exacto.
+
+## 3. Cómo se usa cada día
+
+1. **Captura el movimiento el mismo día.** La fecha decide el mes y la semana; no se
+   eligen a mano, así que no se pueden desalinear.
+2. **Elige bien la cuenta.** Si pagas con Visa MACU o Apple Card, el gasto *sube tu deuda*
+   y la app te lo marca en rojo con el monto exacto en que subió.
+3. **Antes del súper, mira el semáforo semanal.** Te dice cuánto queda de **esta** semana.
+4. **Lo que no es mensual va a un fondo.** DMV, cambio de aceite, una llanta, regalos: si
+   el gasto está en un sub-ítem con fondo, sale del fondo y no te rompe el mes.
+5. **Una vez al mes captura el saldo real de cada deuda** (pestaña Deudas → *Capturar
+   saldo real*). La proyección arranca de ese número, no de uno viejo.
+6. **Los meses de 5 cheques son la palanca.** La app los marca. Ese cheque extra va
+   completo a *10.5 Abono extraordinario*.
+7. **Descarga el respaldo `.json` cada semana.** Es lo único que recupera tu historial si
+   limpias el navegador o cambias de equipo.
+
+## 4. Estructura del proyecto
+
+```
+index.html              una sola página, sin dependencias ni build
+assets/css/app.css      estilos; paleta de series validada para daltonismo
+assets/js/config.js     catálogo de categorías, cuentas, deudas y fondos  ← aquí se edita todo
+assets/js/engine.js     motor de cálculo: funciones puras, sin DOM
+assets/js/storage.js    persistencia, migración desde la versión anterior, import/export
+assets/js/ui.js         pestañas Hoy y Mes
+assets/js/ui-plan.js    pestañas Deudas, Plan e Histórico + gráfica
+assets/js/app.js        estado, eventos y arranque
+tests/                  74 + 23 pruebas que corren en Node, sin navegador
+docs/                   diagnóstico financiero y lista de errores corregidos
+```
+
+El motor no toca el DOM y la vista no calcula nada. Por eso las mismas funciones que
+pintan la pantalla se prueban en Node, y por eso este repositorio sirve como prototipo
+exacto si más adelante se convierte en una app de verdad.
+
+```bash
+npm test          # o: node tests/engine.test.js && node tests/storage.test.js
+```
+
+## 5. Personalizarlo
+
+Casi todo vive en `assets/js/config.js` y se puede cambiar **sin tocar código** desde la
+pestaña *Plan*: los topes mínimo y máximo de cada sub-ítem, el aporte a cada fondo, y el
+saldo, APR y pago mínimo de cada deuda. Lo que sí se edita en el archivo es agregar una
+categoría, una cuenta o una deuda nueva: son listas de objetos con comentarios.
+
+- El día de pago se cambia en `settings.paydayWeekday` (0 = domingo … 4 = jueves).
+- El horizonte del plan está en `PLAN.startMonth` y `PLAN.months`.
+- El orden de ataque de la avalancha **no se configura**: lo decide el APR que captures.
+
+## 6. Importar y exportar
+
+- **Respaldar / Importar** — archivo `.json` con todo (movimientos, topes, saldos, fondos).
+- **CSV** — exporta los movimientos con mes y semana ya calculados, para Excel o Sheets.
+- **CSV banco** — carga un CSV descargado de MACU. Detecta fecha, descripción y monto,
+  y deja cada movimiento marcado *clasificar* para que le pongas su sub-categoría.
+
+## 7. Privacidad
+
+Todo es local. No hay backend, ni analítica, ni peticiones de red: el HTML solo carga sus
+propios archivos. Si publicas este repositorio, se publica el **código**, nunca tus datos.

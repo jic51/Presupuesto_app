@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Control financiero personal: libro diario, topes semanales, fondos de reserva y plan de salida de deudas por el método avalancha.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0f2537">
+<title>Finanzas Pro — Control Maestro</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f2537'/%3E%3Cpath d='M8 22V13M14 22V9M20 22V16M26 22V11' stroke='%2300b894' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Finanzas Pro — Control Maestro</h1>
+    <div class="sub" id="hdrSub">—</div>
+  </div>
+  <div class="hgroup">
+    <div class="month-nav">
+      <button class="icon-btn" id="btnPrev" title="Mes anterior (←)" aria-label="Mes anterior">‹</button>
+      <select id="monthSel" aria-label="Mes activo"></select>
+      <button class="icon-btn" id="btnNext" title="Mes siguiente (→)" aria-label="Mes siguiente">›</button>
+    </div>
+    <button class="btn btn-ghost btn-sm" id="btnExport" title="Descargar respaldo .json">Respaldar</button>
+    <button class="btn btn-ghost btn-sm" id="btnImport" title="Cargar un respaldo .json">Importar</button>
+    <button class="btn btn-ghost btn-sm" id="btnExportCsv" title="Exportar movimientos a CSV">CSV</button>
+    <button class="btn btn-ghost btn-sm" id="btnImportCsv" title="Importar un CSV del banco">CSV banco</button>
+    <button class="icon-btn" id="btnTheme" title="Claro / oscuro" aria-label="Cambiar tema">◐</button>
+    <button class="icon-btn" id="btnHelp" title="Cómo se usa" aria-label="Ayuda">?</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <nav class="tabs" role="tablist" aria-label="Secciones">
+    <button class="tab" role="tab" data-tab="tHoy"   aria-selected="true">Hoy y registro</button>
+    <button class="tab" role="tab" data-tab="tMes"   aria-selected="false">Mes: plan vs real</button>
+    <button class="tab" role="tab" data-tab="tDeuda" aria-selected="false">Deudas y simulador</button>
+    <button class="tab" role="tab" data-tab="tPlan"  aria-selected="false">Plan, fondos y recortes</button>
+    <button class="tab" role="tab" data-tab="tHist"  aria-selected="false">Histórico 37 meses</button>
+  </nav>
+
+  <section id="tHoy"   class="panel on"  role="tabpanel"></section>
+  <section id="tMes"   class="panel"     role="tabpanel"></section>
+  <section id="tDeuda" class="panel"     role="tabpanel"></section>
+  <section id="tPlan"  class="panel"     role="tabpanel"></section>
+  <section id="tHist"  class="panel"     role="tabpanel"></section>
+
+  <p class="sm mut" style="margin:1.5rem 0 .5rem">
+    Los datos viven solo en este navegador (localStorage). Descarga el respaldo <b>.json</b> cada semana:
+    si limpias el navegador o cambias de equipo, es lo único que recupera tu historial.
+    <button class="btn btn-sm btn-danger" id="btnWipe" style="margin-left:.5rem">Borrar todo</button>
+  </p>
+</div>
+
+<input type="file" id="fileImport" accept=".json,application/json" class="hide">
+<input type="file" id="fileCsv" accept=".csv,text/csv" class="hide">
+<div id="toast"></div>
+
+<dialog id="dlgDebt">
+  <div class="dh" id="dlgDebtTitle">Deuda</div>
+  <div class="db" id="dlgDebtBody"></div>
+  <div class="df">
+    <button class="btn" onclick="document.getElementById('dlgDebt').close()">Cancelar</button>
+    <button class="btn btn-pri" id="dlgDebtSave">Guardar saldo</button>
+  </div>
+</dialog>
+
+<dialog id="dlgHelp">
+  <div class="dh">Cómo se usa, en 6 puntos</div>
+  <div class="db">
+    <ol style="padding-left:1.2rem;display:grid;gap:.6rem;font-size:.9rem">
+      <li><b>Captura cada movimiento el mismo día.</b> La fecha decide el mes y la semana: no hay que elegirlos a mano y no se pueden desalinear.</li>
+      <li><b>Elige bien la cuenta.</b> Si pagas con Visa MACU o Apple Card, el gasto <i>sube tu deuda</i> y la app te lo avisa en rojo. Eso es lo que hizo crecer la Visa de $421 a $9,040 en cinco meses.</li>
+      <li><b>Mira el semáforo semanal</b> antes de ir al súper o salir a comer: te dice cuánto queda de la semana, no del mes.</li>
+      <li><b>Los gastos que no son mensuales van a un fondo.</b> DMV, cambio de aceite, una llanta, regalos: aportas poco cada mes y cuando llega el gasto sale del fondo, no te descuadra el mes.</li>
+      <li><b>Captura el saldo real de cada deuda</b> una vez al mes (pestaña Deudas). La proyección arranca de ahí, no de un número viejo escrito en el código.</li>
+      <li><b>Los meses de 5 cheques son tu palanca.</b> La app los marca. Ese cheque extra va completo a <i>10.5 Abono extraordinario</i>: en el simulador ves cuántos meses te adelanta.</li>
+    </ol>
+    <p class="sm mut" style="margin-top:.8rem">Atajos: ← y → cambian de mes. Toca un monto real en la tabla del mes para ver los comercios de esa sub-categoría.</p>
+  </div>
+  <div class="df"><button class="btn btn-pri" onclick="document.getElementById('dlgHelp').close()">Entendido</button></div>
+</dialog>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/engine.js"></script>
+<script src="assets/js/storage.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="assets/js/ui-plan.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>
