@@ -31,7 +31,8 @@
     var cf = E.cashflow(state, mKey);
     var ro = E.rollup(state, mKey);
     var am = state.__amort;
-    var row = am.schedule[E.monthDiff(CFG.PLAN.startMonth, mKey)] || am.schedule[0];
+    /* Un mes anterior al arranque del plan es histórico: no tiene fila de proyección. */
+    var row = am.schedule[E.monthDiff(CFG.PLAN.startMonth, mKey)] || null;
     var inc = cf.income;
 
     var t = [];
@@ -46,9 +47,14 @@
       pend > 0 ? 'Cobrado menos lo que ya salió · faltan ' + pend + ' cheque(s) por ' + M(E.r2(pend * inc.avgCheck))
                : 'Cobrado menos todo lo que salió · mes completo',
       cf.realUnassigned < 0 && pend === 0 ? 'alarm' : ''));
-    t.push(tile('Deuda total', row.totalDebt > 0 ? M(row.totalDebt) : '$0.00 — LIBRE',
-      am.freeMonth ? 'Libre de deudas: ' + E.monthLabel(am.freeMonth) + ' (' + am.monthsToFree + ' meses)' : 'Con este plan no se liquida en el horizonte',
-      row.totalDebt > 0 ? '' : 'fine'));
+    if (!row) {
+      t.push(tile('Deuda total', '—',
+        'Mes histórico: la proyección arranca en ' + E.monthLabel(CFG.PLAN.startMonth) + '. Aquí solo registras lo que pasó.', ''));
+    } else {
+      t.push(tile('Deuda total', row.totalDebt > 0 ? M(row.totalDebt) : '$0.00 — LIBRE',
+        am.freeMonth ? 'Libre de deudas: ' + E.monthLabel(am.freeMonth) + ' (' + am.monthsToFree + ' meses)' : 'Con este plan no se liquida en el horizonte',
+        row.totalDebt > 0 ? '' : 'fine'));
+    }
     t.push(tile('Margen para abonar', signed(cf.headroomWorst),
       cf.squares ? 'Después de topes máximos y mínimos de deuda' : 'FALTAN ' + M(cf.gap) + ' para que el mes cuadre',
       cf.squares ? 'fine' : 'alarm'));

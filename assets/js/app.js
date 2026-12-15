@@ -4,10 +4,22 @@
 (function (root) {
   'use strict';
   var CFG = root.FinConfig, E = root.FinEngine, S = root.FinStore, U = root.FinUI, P = root.FinUIPlan;
+  var IMP = root.FinImport, UIM = root.FinUIImport, CLS = root.FinClassify, PDF = root.FinPDF;
   var M = E.money, esc = U.esc;
 
   var state = S.load();
-  var MONTHS = E.monthList(CFG.PLAN.startMonth, CFG.PLAN.months);
+  /* Meses navegables: el plan arranca en PLAN.startMonth, pero si importas
+     estados de cuenta viejos la app tiene que dejarte verlos. El rango crece
+     hacia atrás hasta el movimiento más antiguo que tengas. */
+  var MONTHS = browsableMonths();
+  function browsableMonths() {
+    var first = CFG.PLAN.startMonth;
+    (state.transactions || []).forEach(function (t) {
+      var mk = E.monthKey(t.date);
+      if (E.monthDiff(mk, first) > 0) first = mk;
+    });
+    return E.monthList(first, E.monthDiff(first, CFG.PLAN.startMonth) + CFG.PLAN.months);
+  }
   var active = pickActiveMonth();
   var tab = 'tHoy';
   var drill = null;
@@ -43,6 +55,7 @@
   /* ---------------- render ---------------- */
   function render() {
     recompute();
+    fillMonths();
     document.getElementById('monthSel').value = active;
     document.getElementById('hdrSub').textContent =
       E.monthLabelLong(active) + ' · ' + E.weeksInMonth(active) + ' semanas · ' +
@@ -73,8 +86,17 @@
     } else if (tab === 'tPlan') {
       document.getElementById('tPlan').innerHTML = P.planPanel(state, active);
     } else if (tab === 'tHist') {
-      document.getElementById('tHist').innerHTML = P.historyPanel(state, active);
+      document.getElementById('tHist').innerHTML = P.historyPanel(state, active, MONTHS);
     }
+  }
+
+  /* El selector se repinta en cada render: al importar meses viejos el rango crece. */
+  function fillMonths() {
+    var sel = document.getElementById('monthSel');
+    var html = MONTHS.map(function (m) {
+      return '<option value="' + U.attr(m) + '">' + esc(E.monthLabel(m)) + '</option>';
+    }).join('');
+    if (sel.innerHTML !== html) sel.innerHTML = html;
   }
 
   /* ---------------- atajos de captura ---------------- */
@@ -218,13 +240,48 @@
     if (t.id === 'btnTheme') { toggleTheme(); return; }
     if (t.id === 'btnWipe') { wipe(); return; }
     if (t.id === 'btnHelp') { document.getElementById('dlgHelp').showModal(); return; }
+    if (t.id === 'dlgImpCancel') {
+      document.getElementById('dlgImport').close(); impBatch = null;
+      if (impQueue.length && confirm('¿Cancelar también los ' + impQueue.length + ' archivo(s) que faltan?')) impQueue = [];
+      else if (impQueue.length) setTimeout(nextBankFile, 300);
+      return;
+    }
+    if (t.id === 'dlgImpOk') { commitBatch(); return; }
+    if (t.classList.contains('impAllSame')) {
+      var base = impRow(t.dataset.idx);
+      if (!base.subId) { toast('Primero elige la categoría de esta fila.'); return; }
+      var n = 0;
+      impBatch.items.forEach(function (y) {
+        if (y.merchantKey !== base.merchantKey || y.internal || y.duplicate) return;
+        y.subId = base.subId; y.corrected = true; y.include = true;
+        y.confidence = 1; y.reason = 'lo clasificaste tú'; n++;
+      });
+      paintBatch();
+      toast(n + ' movimiento(s) de ' + base.merchant + ' quedaron en ' + base.subId + '.');
+      return;
+    }
   });
 
   document.addEventListener('change', function (ev) {
     var el = ev.target;
     if (el.id === 'monthSel') { active = el.value; drill = null; persist(); render(); return; }
+    if (el.id === 'impAll') {
+      impBatch.items.forEach(function (x) { x.include = el.checked && !x.internal && !x.duplicate; });
+      paintBatch(); return;
+    }
+    if (el.classList.contains('impOn')) { impRow(el.dataset.idx).include = el.checked; impRowRepaint(el.dataset.idx); updateImpCount(); return; }
+    if (el.classList.contains('impAcc')) { impRow(el.dataset.idx).account = el.value; return; }
+    if (el.classList.contains('impCat')) {
+      var x = impRow(el.dataset.idx);
+      x.subId = el.value || null;
+      x.corrected = !!el.value;
+      if (el.value) { x.include = true; x.confidence = 1; x.reason = 'lo clasificaste tú'; }
+      var chk = document.querySelector('#dlgImpBody .impOn[data-idx="' + el.dataset.idx + '"]');
+      if (chk) chk.checked = x.include;
+      impRowRepaint(el.dataset.idx); updateImpCount(); return;
+    }
     if (el.id === 'fileImport') { importFile(el.files[0], 'json'); el.value = ''; return; }
-    if (el.id === 'fileCsv') { importFile(el.files[0], 'csv'); el.value = ''; return; }
+    if (el.id === 'fileCsv') { queueBankFiles(el.files); el.value = ''; return; }
     if (el.classList.contains('capMin') || el.classList.contains('capMax')) { saveCap(el); return; }
     if (el.classList.contains('fundMo')) {
       var fid = el.dataset.fund, v = Math.max(0, Number(el.value) || 0);
@@ -314,6 +371,7 @@
     toast('CSV descargado (abre en Excel o Google Sheets).');
   }
   function importFile(file, kind) {
+    /* Solo respaldos .json. Los estados de cuenta van por queueBankFiles. */
     if (!file) return;
     var fr = new FileReader();
     fr.onload = function () {
@@ -322,16 +380,8 @@
           var next = S.importJSON(String(fr.result));
           if (!confirm('El respaldo trae ' + next.transactions.length + ' movimientos y REEMPLAZA lo que tienes ahora (' +
                        state.transactions.length + '). ¿Continuar?')) return;
-          state = next; active = pickActiveMonth(); persist(); render();
+          state = next; MONTHS = browsableMonths(); active = pickActiveMonth(); persist(); render();
           toast('Respaldo importado: ' + state.transactions.length + ' movimientos.');
-        } else {
-          var rows = S.importBankCSV(String(fr.result));
-          if (!rows.length) { toast('No se encontraron movimientos en ese CSV.'); return; }
-          if (!confirm('Se agregarán ' + rows.length + ' movimientos del banco, marcados "clasificar" para que les pongas su categoría. ¿Continuar?')) return;
-          var added = rows.length;
-          state.transactions = state.transactions.concat(rows);
-          persist(); render();
-          toast(added + ' movimientos importados. Ordénalos desde la lista: tienen la etiqueta "clasificar".', 8000);
         }
       } catch (e) {
         toast('No se pudo leer el archivo: ' + (e && e.message || e), 8000);
@@ -339,10 +389,115 @@
     };
     fr.readAsText(file);
   }
+
+  /* ======================= ESTADOS DE CUENTA ======================= */
+  /* Un archivo se lee, se clasifica solo y se muestra para que lo revises.
+     Nada entra al libro sin que tú lo confirmes. */
+  var impQueue = [], impBatch = null, impFileName = '';
+
+  function queueBankFiles(list) {
+    if (!list || !list.length) return;
+    impQueue = Array.prototype.slice.call(list);
+    nextBankFile();
+  }
+
+  function nextBankFile() {
+    if (!impQueue.length) return;
+    var file = impQueue.shift();
+    impFileName = file.name || 'archivo';
+    var esPdf = /\.pdf$/i.test(impFileName) || file.type === 'application/pdf';
+    toast('Leyendo ' + impFileName + '…', 2500);
+    (esPdf ? PDF.readPDF(file, function (p, n) { if (n > 2) toast('Página ' + p + ' de ' + n + '…', 1200); })
+           : file.text())
+      .then(function (text) { showBatch(text, impFileName); })
+      .catch(function (e) {
+        toast('No pude leer ' + impFileName + ': ' + (e && e.message || e), 11000);
+        nextBankFile();
+      });
+  }
+
+  function showBatch(text, name) {
+    var parsed;
+    try {
+      /* Un CSV tiene encabezado con columnas; un estado de cuenta en PDF, no. */
+      var pareceCSV = /\.csv$/i.test(name) || /(date|fecha)[^\n]{0,60}(amount|monto|debit|credit)/i.test(text.slice(0, 2000));
+      if (pareceCSV) {
+        parsed = IMP.parseCSV(text);
+        parsed.meta = Object.assign({}, IMP.readMeta(text), parsed.meta || {});
+      } else {
+        var meta = IMP.readMeta(text);
+        parsed = IMP.parseStatementText(text, {
+          year: meta.year,
+          accountKind: CFG.accountById[meta.accountGuess] && CFG.accountById[meta.accountGuess].affectsDebt ? 'card' : 'checking'
+        });
+      }
+    } catch (e) {
+      toast('No entendí el formato de ' + name + ': ' + (e && e.message || e), 11000);
+      return nextBankFile();
+    }
+    if (!parsed.rows.length) {
+      toast('No encontré movimientos en ' + name + '. Si es un PDF escaneado (una foto), el banco también ofrece el CSV: ese sí se puede leer.', 12000);
+      return nextBankFile();
+    }
+    var cuenta = (parsed.meta && parsed.meta.accountGuess) || IMP.detectAccount(name) || 'macu_checking';
+    impBatch = IMP.buildBatch(state, parsed, { fileAccount: cuenta, debtGuess: IMP.detectDebt(text) || IMP.detectDebt(name) });
+    impBatch.stats.fileName = name;
+    paintBatch();
+    document.getElementById('dlgImpTitle').textContent = 'Revisar: ' + name;
+    document.getElementById('dlgImport').showModal();
+  }
+
+  function paintBatch() {
+    document.getElementById('dlgImpBody').innerHTML = UIM.reviewPanel(impBatch);
+    updateImpCount();
+  }
+
+  function updateImpCount() {
+    var on = impBatch.items.filter(function (x) { return x.include && x.subId; }).length;
+    var sin = impBatch.items.filter(function (x) { return x.include && !x.subId; }).length;
+    document.getElementById('dlgImpCount').textContent =
+      on + ' listos' + (sin ? ' · ' + sin + ' sin categoría se quedarán fuera' : '') +
+      (impQueue.length ? ' · faltan ' + impQueue.length + ' archivo(s)' : '');
+    document.getElementById('dlgImpOk').disabled = on === 0;
+  }
+
+  function impRow(idx) { return impBatch.items[Number(idx)]; }
+
+  function impRowRepaint(idx) {
+    var x = impRow(idx), tr = document.querySelector('#dlgImpBody tr[data-idx="' + idx + '"]');
+    if (!tr) return;
+    tr.className = x.include ? '' : 'off';
+    var st = UIM.rowState(x), td = tr.lastElementChild;
+    td.className = 'sm ' + st.cls; td.textContent = st.txt;
+  }
+
+  function commitBatch() {
+    var guardaSaldo = document.getElementById('impSaveBal');
+    var res = IMP.commit(state, impBatch, { note: 'Importado de ' + (impBatch.stats.fileName || 'estado de cuenta') });
+
+    if (guardaSaldo && guardaSaldo.checked && impBatch.stats.debtGuess && impBatch.stats.newBalance != null) {
+      var meses = Object.keys(impBatch.stats.months).sort();
+      var mo = meses[meses.length - 1] || E.monthKey(E.todayISO());
+      state.debtSnapshots = (state.debtSnapshots || []).filter(function (s) {
+        return !(s.debtId === impBatch.stats.debtGuess && s.month === mo);
+      });
+      state.debtSnapshots.push({
+        debtId: impBatch.stats.debtGuess, month: mo,
+        balance: E.r2(impBatch.stats.newBalance), at: new Date().toISOString()
+      });
+    }
+    document.getElementById('dlgImport').close();
+    impBatch = null;
+    MONTHS = browsableMonths();
+    active = pickActiveMonth(); persist(); render();
+    toast(res.added + ' movimientos importados' + (res.learned ? ' · aprendí ' + res.learned + ' comercio(s)' : '') + '.', 7000);
+    if (impQueue.length) setTimeout(nextBankFile, 400);
+  }
+
   function wipe() {
     if (!confirm('Esto borra TODOS tus movimientos y ajustes de este navegador. ¿Exportaste tu respaldo? Esta acción no se puede deshacer.')) return;
     if (!confirm('Última confirmación: ¿borrar todo?')) return;
-    state = S.emptyState(); active = pickActiveMonth(); persist(); render();
+    state = S.emptyState(); MONTHS = browsableMonths(); active = pickActiveMonth(); persist(); render();
     toast('Todo borrado. Empiezas de cero.');
   }
 
@@ -408,13 +563,6 @@
     }
   }
 
-  /* ---------------- selector de mes ---------------- */
-  (function fillMonths() {
-    var sel = document.getElementById('monthSel');
-    sel.innerHTML = MONTHS.map(function (m) {
-      return '<option value="' + U.attr(m) + '">' + esc(E.monthLabel(m)) + '</option>';
-    }).join('');
-  })();
 
   document.addEventListener('keydown', function (ev) {
     if (ev.target.matches('input,select,textarea')) return;

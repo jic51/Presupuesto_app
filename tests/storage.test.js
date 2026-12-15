@@ -34,16 +34,9 @@ ok(csv.indexOf('"Walmart; ""centro"", S.A."') > 0, 'el CSV escapa comillas y sep
 ok(csv.indexOf('S1') > 0, 'el CSV incluye la semana derivada de la fecha');
 
 console.log('\n── Import de CSV del banco');
-var bank = 'Date,Description,Amount\n01/05/2027,"SAMS CLUB #4721",-132.40\n01/07/2027,OX GLASS LLC PAYROLL,700.60\n,,\nbasura\n';
-var rows = S.importBankCSV(bank);
-ok(rows.length === 2, 'lee 2 movimientos y descarta la basura', rows.length);
-ok(rows[0].date === '2027-01-05' && rows[0].amount === 132.4 && rows[0].type === 'expense', 'el cargo queda como gasto');
-ok(rows[1].type === 'income' && rows[1].amount === 700.6, 'el depósito queda como ingreso');
-ok(rows[0].needsReview === true, 'queda marcado para clasificar');
-var bank2 = 'fecha;descripcion;importe\n2027-02-01;RENTA;-1235,00';
-ok(S.importBankCSV(bank2.replace(',00','.00')).length === 1, 'también lee CSV con punto y coma');
-try { S.importBankCSV('a,b\n1,2'); ok(false, 'debe fallar sin columnas de fecha/monto'); }
-catch (e) { ok(true, 'rechaza un CSV sin columnas de fecha/monto'); }
+/* El lector de estados de cuenta vive en import.js y se prueba en tests/import.test.js.
+   Aquí solo se verifica que storage ya no expone el importador primitivo que lo precedía. */
+ok(typeof S.importBankCSV === 'undefined', 'storage ya no trae el importador primitivo: lo reemplaza import.js');
 
 console.log('\n── Montos y texto');
 var n = S.normalizeTx({ date: '2027-01-01', subId: '3.2', amount: -99, merchant: 'x'.repeat(300) });

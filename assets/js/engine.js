@@ -651,8 +651,18 @@
     var cf = cashflow(state, mKey);
     var ro = rollup(state, mKey);
     var cards = cardActivity(state, mKey);
+    /* Mes anterior al arranque del plan: es historia importada. Avisar "recorta"
+       o "manda el cheque extra a deuda" sobre algo que ya pasó solo estorba;
+       lo que sí sirve es ver en qué se fue el dinero. */
+    var esHistorico = monthDiff(CFG.PLAN.startMonth, mKey) < 0;
+    if (esHistorico) {
+      out.push({ level: 'info', title: 'Mes histórico',
+        text: 'Esto ya pasó: aquí solo ves en qué se fue el dinero (' + money(ro.operating.real) +
+              ' de gasto operativo, ' + money(ro.income.real) + ' de ingreso). El plan y las metas arrancan en ' +
+              monthLabel(CFG.PLAN.startMonth) + '.' });
+    }
 
-    if (!cf.squares) {
+    if (!esHistorico && !cf.squares) {
       out.push({ level: 'danger', title: 'Tu plan no cuadra este mes',
         text: 'Con el ingreso proyectado de ' + money(cf.income.projected) + ' y tus topes máximos, faltan ' +
               money(cf.gap) + '. Tienes que recortar ese monto o el mes se cubre con tarjeta.' });
@@ -671,7 +681,7 @@
           text: CFG.debtById[d.id].note });
       }
     });
-    if (cf.income.isFiveCheckMonth) {
+    if (!esHistorico && cf.income.isFiveCheckMonth) {
       out.push({ level: 'good', title: 'Mes de 5 cheques',
         text: 'Este mes cobras ' + cf.income.expectedChecks + ' veces. El cheque extra (~' + money(cf.income.avgCheck) +
               ') no es para gastar: mándalo a 10.5 Abono extraordinario.' });

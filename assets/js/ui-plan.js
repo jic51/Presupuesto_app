@@ -249,32 +249,37 @@
   }
 
   /* ===================== PESTAÑA HISTÓRICO ===================== */
-  function historyPanel(state, mKey) {
+  function historyPanel(state, mKey, monthRange) {
     var am = state.__amort;
-    var months = E.monthList(CFG.PLAN.startMonth, CFG.PLAN.months);
-    var rows = months.map(function (m, i) {
+    /* monthRange puede incluir meses anteriores al plan (estados de cuenta importados). */
+    var months = monthRange && monthRange.length ? monthRange : E.monthList(CFG.PLAN.startMonth, CFG.PLAN.months);
+    var rows = months.map(function (m) {
+      var i = E.monthDiff(CFG.PLAN.startMonth, m);
       var ro = E.rollup(state, m);
       var cf = E.cashflow(state, m);
-      var r = am.schedule[i];
+      var r = am.schedule[i] || null;   /* null = mes histórico, sin proyección */
       var cat = function (id) { var c = ro.cats.filter(function (x) { return x.id === id; })[0]; return c || { planMax: 0, real: 0 }; };
       var has = ro.income.real > 0 || ro.operating.real > 0;
       return '<tr class="' + (m === mKey ? 'now' : '') + '">' +
         '<td class="b"><button class="btn btn-sm" data-goto="' + attr(m) + '">' + esc(E.monthLabel(m)) + '</button>' +
           (cf.income.isFiveCheckMonth ? '<br><span class="xs pos">5 cheques</span>' : '') + '</td>' +
-        cell(cf.income.projected, ro.income.real, true) +
-        cell(cat('2').planMax, cat('2').real) +
-        cell(cat('3').planMax, cat('3').real) +
-        cell(cat('4').planMax, cat('4').real) +
+        cell(cf.income.projected, ro.income.real, true, !r) +
+        cell(cat('2').planMax, cat('2').real, false, !r) +
+        cell(cat('3').planMax, cat('3').real, false, !r) +
+        cell(cat('4').planMax, cat('4').real, false, !r) +
         cell(E.r2(cat('5').planMax + cat('6').planMax + cat('7').planMax + cat('8').planMax + cat('9').planMax),
-             E.r2(cat('5').real + cat('6').real + cat('7').real + cat('8').real + cat('9').real)) +
-        cell(Object.keys(r.lines).reduce(function (t, k) { return t + r.lines[k].payment; }, 0), cat('10').real) +
-        '<td class="num b">' + (r.totalDebt > 0 ? M(r.totalDebt) : '<span class="badge b-ok">LIBRE</span>') + '</td>' +
-        '<td class="num pos">' + M(r.savings) + '</td>' +
-        '<td>' + (has ? (ro.operating.real <= ro.operating.planMax ? '<span class="badge b-ok">en plan</span>' : '<span class="badge b-over">pasado</span>') : '<span class="badge b-idle">sin datos</span>') + '</td>' +
+             E.r2(cat('5').real + cat('6').real + cat('7').real + cat('8').real + cat('9').real), false, !r) +
+        cell(r ? Object.keys(r.lines).reduce(function (t, k) { return t + r.lines[k].payment; }, 0) : 0, cat('10').real, false, !r) +
+        '<td class="num b">' + (!r ? '<span class="mut">—</span>' : r.totalDebt > 0 ? M(r.totalDebt) : '<span class="badge b-ok">LIBRE</span>') + '</td>' +
+        '<td class="num pos">' + (r ? M(r.savings) : M(cat('11').real)) + '</td>' +
+        '<td>' + (!has ? '<span class="badge b-idle">sin datos</span>'
+                       : !r ? '<span class="badge b-idle">histórico</span>'
+                       : ro.operating.real <= ro.operating.planMax ? '<span class="badge b-ok">en plan</span>'
+                       : '<span class="badge b-over">pasado</span>') + '</td>' +
         '</tr>';
     }).join('');
 
-    return '<div class="card"><h2>Los ' + CFG.PLAN.months + ' meses — plan contra real' +
+    return '<div class="card"><h2>' + months.length + ' meses — plan contra real' +
       '<span class="mut sm">' + esc(E.monthLabel(months[0])) + ' a ' + esc(E.monthLabel(months[months.length - 1])) + '</span></h2>' +
       '<div class="hint-box">Todos los números de plan se calculan con tus topes y tus días de pago reales: ninguno está escrito a mano.</div>' +
       '<div class="tscroll" style="max-height:640px;overflow-y:auto"><table><thead><tr>' +
@@ -283,7 +288,10 @@
       '<th class="num">Deuda total</th><th class="num">Ahorro</th><th>Estado</th>' +
       '</tr></thead><tbody>' + rows + '</tbody></table></div></div>';
 
-    function cell(plan, real, isIncome) {
+    /* En un mes histórico no hay plan contra qué comparar: el plan arranca después.
+       Mostrar una proyección sobre el pasado sería inventar una meta que nunca existió. */
+    function cell(plan, real, isIncome, esHist) {
+      if (esHist) return '<td class="num"><span class="mut">—</span><br><b>' + M(real) + '</b></td>';
       var d = isIncome ? E.r2(real - plan) : E.r2(plan - real);
       return '<td class="num"><span class="mut">' + M(plan) + '</span><br><b class="' + (real ? U.cls(d) : 'mut') + '">' + M(real) + '</b></td>';
     }

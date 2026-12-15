@@ -1,16 +1,24 @@
 /* Service worker: deja la app disponible sin internet.
    Sube CACHE cuando cambie cualquier archivo. Los datos del usuario NO pasan
    por aquí: viven en localStorage y nunca salen del dispositivo. */
-var CACHE = 'finanzas-pro-v3.0.0';
+var CACHE = 'finanzas-pro-v3.1.0';
 var FILES = [
   './', './index.html', './manifest.webmanifest', './assets/icon.svg',
   './assets/css/app.css',
   './assets/js/config.js', './assets/js/engine.js', './assets/js/storage.js',
-  './assets/js/ui.js', './assets/js/ui-plan.js', './assets/js/app.js'
+  './assets/js/classify.js', './assets/js/import.js', './assets/js/pdf-read.js',
+  './assets/js/ui.js', './assets/js/ui-import.js', './assets/js/ui-plan.js', './assets/js/app.js'
 ];
+/* pdf.js pesa ~1.7 MB: se guarda aparte y sin bloquear la instalación. Si falla
+   (red lenta, poco espacio), la app igual queda offline; solo el PDF pediría red. */
+var EXTRA = ['./assets/vendor/pdf.min.mjs', './assets/vendor/pdf.worker.min.mjs'];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(CACHE).then(function (c) {
+    return c.addAll(FILES).then(function () {
+      c.addAll(EXTRA).catch(function () { /* opcional: no romper la instalación */ });
+    });
+  }).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener('activate', function (e) {

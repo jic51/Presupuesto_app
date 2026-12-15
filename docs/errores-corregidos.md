@@ -42,3 +42,25 @@ así que se detecta el formato por la presencia de los campos `month` y `method`
 traduce antes de buscar en el catálogo. Un movimiento sin fecha recupera el mes de su
 etiqueta, se le estima el día por la semana que tenía y queda avisado en pantalla para
 que lo revises.
+
+
+## Segunda ronda: importación de estados de cuenta
+
+El primer importador solo leía título y monto y dejaba todo marcado *clasificar*:
+subir un estado costaba más trabajo que capturar a mano. Se reemplazó por
+`classify.js` + `import.js`, y en el camino salieron estos errores:
+
+| # | Error | Corrección |
+|---|---|---|
+| 21 | El importador no sabía de qué cuenta venía el archivo, ni el tipo de movimiento. | `detectAccount` lee el **encabezado** del estado; `classify` asigna categoría, cuenta y tipo (gasto / ingreso / pago de deuda / ahorro). |
+| 22 | Buscar la cuenta en todo el texto hacía que un movimiento `APPLE CARD GSBANK PAYMENT` dentro del estado de **cheques** marcara el archivo entero como Apple Card: los 8 movimientos quedaban en la tarjeta equivocada. | `headerText()` descarta las líneas que empiezan con fecha antes de buscar. Probado en `tests/import.test.js`. |
+| 23 | Un abono en la cuenta de cheques (la nómina) se marcaba *devolución*. | La devolución solo existe en un archivo de tarjeta, y nunca para una categoría de ingreso. |
+| 24 | El abono `PAYMENT - THANK YOU` del estado de la tarjeta habría entrado como ingreso: inflaba el ingreso y contaba el pago dos veces. | Se marca **interno** y queda fuera por defecto. |
+| 25 | Nada impedía importar dos veces el mismo archivo. | Clave `fecha + monto + comercio normalizado` contra lo ya capturado y dentro del propio lote. |
+| 26 | `\bmcdonald\b` no reconocía `MCDONALDS`, ni `rancho market` a `RANCHO MARKETS`. | Las 37 reglas de comercio aceptan plural; auditado con un script sobre todas. |
+| 27 | `New Balance` con más de 24 espacios hasta el número no se leía. | Se amplió el hueco permitido y el saldo se ofrece como *snapshot* de la deuda. |
+| 28 | El selector de meses se construía **una sola vez** al cargar: aunque importaras 2025, el rango seguía en Dic 2026 y los movimientos quedaban invisibles. | `fillMonths()` se repinta en cada `render()` y el rango nace del movimiento más antiguo. |
+| 29 | Un mes histórico mostraba fila de amortización ajena (`schedule[0]`), tope del plan y avisos tipo *"manda el cheque extra a deuda"* sobre algo que ya pasó. | Los meses anteriores a `PLAN.startMonth` muestran **—** en plan y deuda proyectada, y un aviso *Mes histórico*. |
+| 30 | En el teléfono la tabla de revisión obligaba a arrastrar de lado para llegar a la categoría. | Cada movimiento se vuelve una ficha en pantallas ≤700 px. |
+| 31 | El ámbar `#7a4e00` quedaba casi negro sobre fondo oscuro. | `--warning-text` por tema (contraste 8.7:1 o mejor en oscuro, 7.2:1 en claro). |
+| 32 | Los diálogos se pegaban al borde izquierdo. | `margin: auto`. |

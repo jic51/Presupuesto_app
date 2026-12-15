@@ -1,0 +1,267 @@
+/* ============================================================================
+   classify.js — Entiende una línea de estado de cuenta.
+
+   El problema que resuelve: un estado de cuenta solo trae fecha, descripción
+   y monto. Esta capa decide, por cada línea:
+     · en qué sub-categoría cae                (3.1 Sam's, 5.1 Gasolina, …)
+     · de qué cuenta salió                     (débito, Visa, Apple Card)
+     · qué tipo de movimiento es               (gasto, ingreso, pago a deuda)
+     · si es un movimiento INTERNO que NO debe contarse dos veces
+       (el pago de la Visa aparece en el estado de cheques Y en el de la Visa)
+
+   Y aprende: cuando corriges una clasificación, el comercio queda guardado y
+   la próxima vez entra solo.
+   ============================================================================ */
+(function (root) {
+  'use strict';
+  var CFG = root.FinConfig || (typeof require !== 'undefined' ? require('./config.js') : null);
+
+  /* --------------------------------------------------------------------------
+     Normalización del comercio.
+     "SAMS CLUB #4721 WEST JORDAN UT 12/05"  ->  "sams club"
+     Sirve para aprender reglas y para detectar duplicados.
+     -------------------------------------------------------------------------- */
+  var NOISE = [
+    /\b(pos|ach|dbt|dda|crd|pur|purchase|payment|debit card|visa|mastercard)\b/g,
+    /\b\d{2}\/\d{2}(\/\d{2,4})?\b/g,          // fechas pegadas
+    /#\s*\d+/g,                                 // número de tienda
+    /\bx{2,}\d+\b/gi,                           // xxxx1234
+    /\b\d{6,}\b/g,                              // referencias largas
+    /\b(ut|id|nv|az|ca|wy|co)\b\s*$/g,          // estado al final
+    /\b(salt lake|slc|west jordan|taylorsville|kearns|sandy|murray|midvale|draper|lehi|provo|orem|south jordan|west valley|riverton|herriman)\b/g,
+    /\s+/g
+  ];
+  function normMerchant(desc) {
+    var s = String(desc || '').toLowerCase()
+      .replace(/[^a-z0-9#\/\s'&.-]/g, ' ');
+    NOISE.forEach(function (re) { s = s.replace(re, re.source === '\\s+' ? ' ' : ' '); });
+    s = s.replace(/\s+/g, ' ').trim();
+    /* Se queda con las primeras 4 palabras útiles: el nombre del comercio. */
+    return s.split(' ').filter(function (w) { return w.length > 1; }).slice(0, 4).join(' ');
+  }
+
+  /* Nombre bonito para mostrar: la descripción original, limpia de ruido. */
+  function prettyMerchant(desc) {
+    var s = String(desc || '').replace(/\s+/g, ' ').trim();
+    s = s.replace(/\s+\d{2}\/\d{2}(\/\d{2,4})?$/, '');
+    s = s.replace(/\s{2,}/g, ' ');
+    if (s.length > 60) s = s.slice(0, 60).trim() + '…';
+    return s || '(sin descripción)';
+  }
+
+  /* --------------------------------------------------------------------------
+     REGLAS. Orden importa: la primera que coincide gana.
+     score: 1.0 = inequívoca · 0.6 = probable · 0.35 = corazonada
+     -------------------------------------------------------------------------- */
+  function R(re, subId, score, note) { return { re: re, subId: subId, score: score == null ? 1 : score, note: note || '' }; }
+
+  /* Movimientos internos entre cuentas propias: nunca son gasto ni ingreso. */
+  var INTERNAL = [
+    { re: /\b(payment\s*[-–]?\s*thank\s*you|thank\s*you\s*for\s*your\s*payment|pymt\s*thank)\b/i, what: 'pago recibido en la tarjeta' },
+    { re: /\b(online\s*banking\s*transfer|a2a\s*transfer|internal\s*transfer|transfer\s*(to|from)\s*(share|savings|checking|account)|xfer)\b/i, what: 'traspaso entre cuentas propias' },
+    { re: /\b(autopay|auto\s*pay)\b.*\b(card|visa)\b/i, what: 'pago automático de tarjeta' }
+  ];
+
+  var RULES = [
+    /* ---- 1 INGRESOS ---- */
+    R(/\b(ox\s*glass|oxglass)s?\b/i, '1.1'),
+    R(/\b(merit\s*medical)\b/i, '1.1', 1, 'empleo anterior'),
+    R(/\b(payroll|direct\s*dep|dir\s*dep|salary|nomina|nómina)\b/i, '1.1', 0.75),
+    R(/\b(irs\s*treas|irs\s*tax\s*ref|us\s*treasury|tax\s*ref.*irs)s?\b/i, '1.2'),
+    R(/\b(state\s*of\s*utah|utah\s*state\s*tax|tax\s*commission|utah\s*tax\s*ref)s?\b/i, '1.3'),
+    R(/\b(zelle|venmo|cash\s*app)\b.*\b(from|recv|received|deposit)\b/i, '1.4', 0.8),
+    R(/\b(karl\s*godito|godito)\b/i, '1.4', 0.9),
+
+    /* ---- 10 PAGOS A DEUDA (se detectan antes que los gastos) ---- */
+    R(/\b(apple\s*card|goldman\s*sachs|gs\s*bank)s?\b/i, '10.4'),
+    R(/\b(loan)\b.*\b(02|signature|personal)\b|\bsignature\s*loan\b/i, '10.2'),
+    R(/\b(auto\s*loan|car\s*loan|hyundai|loan.*\b40\b)s?\b/i, '10.3'),
+    R(/\b(visa|credit\s*card)\b.*\b(payment|pmt|pay)\b|\bpayment\b.*\bvisa\b/i, '10.1'),
+    R(/\bloan\s*(payment|pmt)\b/i, '10.2', 0.5, 'préstamo sin identificar'),
+
+    /* ---- 11 AHORRO ---- */
+    R(/\b(money\s*market|savings|ahorro)\b/i, '11.1', 0.6),
+
+    /* ---- 2 VIVIENDA Y SERVICIOS ---- */
+    R(/\b(summerwood)s?\b/i, '2.1'),
+    R(/\b(apartment|apts|rent|renta|leasing|property\s*mgmt)\b/i, '2.1', 0.55),
+    R(/\b(rocky\s*mountain\s*power|rmp\s*utah|pacificorp)s?\b/i, '2.2'),
+    R(/\b(enbridge|questar|dominion\s*energy|gas\s*company)s?\b/i, '2.3'),
+    R(/\b(xfinity\s*mobile|comcast\s*mobile)s?\b/i, '2.5'),
+    R(/\b(comcast|xfinity|centurylink|google\s*fiber)s?\b/i, '2.4'),
+    R(/\b(t[-\s]?mobile|verizon|at&?t|visible|mint\s*mobile|boost|cricket|metro\s*pcs)s?\b/i, '2.5'),
+    R(/\b(allstate|geico|progressive|state\s*farm|insurance|seguro)s?\b/i, '2.6'),
+
+    /* ---- 5 AUTO (antes que súper: Maverik y Costco venden gasolina) ---- */
+    R(/\b(maverik|chevron|sinclair|conoco|phillips\s*66|exxon|mobil|shell\s*oil|texaco|holiday\s*oil|7[-\s]?eleven\s*fuel|fuel|gas\s*station|pilot\s*travel|loves\s*travel)s?\b/i, '5.1'),
+    R(/\b(jiffy\s*lube|valvoline|oil\s*change|grease\s*monkey)s?\b/i, '5.2'),
+    R(/\b(o'?reilly|autozone|napa\s*auto|advance\s*auto|discount\s*tire|les\s*schwab|big\s*o\s*tires|tire|brake|muffler|transmission|collision|body\s*shop|mechanic|taller)s?\b/i, '5.3'),
+    R(/\b(dmv|division\s*of\s*motor|motor\s*vehicle|dept\s*of\s*licensing|registration\s*fee|vehicle\s*reg|safety\s*inspection|emissions)s?\b/i, '5.4'),
+    R(/\b(parking|airport\s*park|toll|car\s*wash|lavado)s?\b/i, '5.5'),
+
+    /* ---- 3 SUPERMERCADO ---- */
+    R(/\b(sam'?s\s*club|sams\s*club|costco\s*whse|costco\s*wholesale)s?\b/i, '3.1'),
+    R(/\b(wal[-\s]?mart|walmart|smith'?s\s*food|smiths|harmons|kroger|associated\s*food|macey'?s|lin'?s\s*market|winco|target\s*grocery)s?\b/i, '3.2'),
+    R(/\b(rancho\s*markets?|h\s*mart|hmart|el\s*rancho|la\s*michoacana|carniceria|supermercado|mercado)s?\b/i, '3.3'),
+    R(/\b(dollar\s*tree|dollar\s*general|family\s*dollar|7[-\s]?eleven|circle\s*k|convenience)s?\b/i, '3.4'),
+
+    /* ---- 4 SALIDAS A COMER ---- */
+    R(/\b(mcdonald'?s?|burger\s*king|wendy'?s|kfc|taco\s*bell|subway|little\s*caesar|arby'?s|jack\s*in\s*the\s*box|carl'?s\s*jr|chick[-\s]?fil[-\s]?a|in[-\s]?n[-\s]?out|panda\s*express|del\s*taco|sonic\s*drive|five\s*guys|wingstop|popeyes|apollo\s*burger|rancheritos|cafe\s*rio|costa\s*vida|crown\s*burger)s?\b/i, '4.1'),
+    R(/\b(buffet|carnival|steakhouse|restaurant|grill|cantina|taqueria|mariscos|sushi|thai|china\s*garden|olive\s*garden|applebee|chili'?s|ihop|denny'?s|village\s*inn|texas\s*roadhouse|red\s*lobster)s?\b/i, '4.2'),
+    R(/\b(domino|pizza\s*hut|papa\s*john|pizza|doordash|uber\s*eats|ubereats|grubhub|postmates|instacart)s?\b/i, '4.3'),
+    R(/\b(starbucks|dutch\s*bros|dunkin|panaderia|panadería|bakery|coffee|swig|sodalicious|baskin|cold\s*stone|alicia)s?\b/i, '4.4'),
+
+    /* ---- 6 SALUD ---- */
+    R(/\b(western\s*gyn|copperview|intermountain|mychart|univ.*medical|university\s*of\s*utah\s*health|clinic|medical\s*billing|hospital|urgent\s*care|physician|md\b|health\s*care)s?\b/i, '6.1'),
+    R(/\b(walgreens|cvs|rite\s*aid|pharmacy|farmacia|good\s*rx|goodrx)s?\b/i, '6.2'),
+    R(/\b(dental|dentist|orthodont|vision\s*center|optical|eye\s*care|lenscrafters|warby)s?\b/i, '6.3'),
+
+    /* ---- 7 SUSCRIPCIONES ---- */
+    R(/\b(anthropic|claude\.ai|openai|chatgpt|google\s*one|google\s*storage|google\s*\*?\s*one|cloudflare|github|adobe|microsoft\s*365|dropbox|notion|canva)s?\b/i, '7.1'),
+    R(/\b(netflix|spotify|disney\s*plus|disney\+|hulu|hbo|max\.com|youtube\s*premium|paramount|peacock|apple\.com\/bill|apple\s*music|audible)s?\b/i, '7.2'),
+
+    /* ---- 8 HOGAR, ROPA Y PERSONAL ---- */
+    R(/\b(amazon|amzn|amazon\s*mktp|amazon\s*prime)s?\b/i, '8.4'),
+    R(/\b(home\s*depot|lowe'?s|ikea|bed\s*bath|wayfair|ace\s*hardware|harbor\s*freight)s?\b/i, '8.1'),
+    R(/\b(ross\s*stores|ross\s*dress|tj\s*maxx|marshalls|old\s*navy|shein|temu|nike|adidas|foot\s*locker|burlington|dd'?s\s*discount)s?\b/i, '8.2'),
+    R(/\b(babies\s*r\s*us|buy\s*buy\s*baby|carter'?s|pañal|panal|diaper|kid'?s|children'?s\s*place)s?\b/i, '8.3'),
+    R(/\b(target)\b/i, '8.1', 0.5, 'Target vende de todo: revisa'),
+
+    /* ---- 9 IMPREVISTOS Y FUGAS ---- */
+    R(/\b(nsf\s*fee|overdraft|late\s*fee|returned\s*item|finance\s*charge|interest\s*charge|annual\s*fee|cargo\s*por\s*intereses|service\s*charge)s?\b/i, '9.2'),
+    R(/\b(turo|bluegreen|american\s*airlines|delta\s*air|frontier\s*air|southwest\s*air|united\s*air|expedia|booking\.com|airbnb|hotel|marriott|hilton|resort|vacation)s?\b/i, '9.3'),
+    R(/\b(fuxion|herbalife|it\s*works|young\s*living|doterra|arbonne)s?\b/i, '9.4')
+  ];
+
+  /* --------------------------------------------------------------------------
+     CLASIFICAR
+     row: { description, amount, sign:'debit'|'credit', date }
+     ctx: { fileAccount, rules (aprendidas) }
+     -------------------------------------------------------------------------- */
+  function classify(row, ctx) {
+    ctx = ctx || {};
+    var desc = String(row.description || '');
+    var key = normMerchant(desc);
+    var isCredit = row.sign === 'credit';
+    var fileAcc = ctx.fileAccount || 'macu_checking';
+    var accMeta = CFG.accountById[fileAcc] || {};
+    var isCardFile = !!accMeta.affectsDebt;
+
+    /* 1. Regla aprendida: lo que tú corregiste manda sobre todo lo demás. */
+    var learned = (ctx.rules || {})[key];
+    if (learned && CFG.itemsById[learned]) {
+      return done(learned, 1, 'regla tuya para "' + key + '"', false);
+    }
+
+    /* 2. Movimiento interno. En el estado de la TARJETA, un abono es el pago
+          que ya registraste desde la cuenta de cheques: contarlo otra vez
+          inflaría tus ingresos y borraría el pago. */
+    for (var i = 0; i < INTERNAL.length; i++) {
+      if (INTERNAL[i].re.test(desc)) {
+        if (isCardFile && isCredit) return done(null, 1, 'Interno: ' + INTERNAL[i].what, true);
+        if (!isCardFile) {
+          /* En cheques, un traspaso a ahorro sí es ahorro; a una deuda, pago. */
+          var hit = firstMatch(desc);
+          if (hit && /^1[01]\./.test(hit.subId)) return done(hit.subId, hit.score, 'traspaso identificado', false);
+          return done(isCredit ? null : '11.1', 0.5, 'traspaso entre cuentas propias', isCredit);
+        }
+      }
+    }
+
+    /* 3. Un abono en la tarjeta que no es pago: devolución de un comercio. */
+    if (isCardFile && isCredit) {
+      var ref = firstMatch(desc);
+      if (ref && ref.subId.indexOf('1.') === 0) {
+        return done(ref.subId, 0.6, 'depósito identificado', false);   /* un ingreso no es devolución */
+      }
+      return done(ref ? ref.subId : null, ref ? 0.7 : 0.3,
+                  'devolución o crédito del comercio — réstalo del gasto', false, true);
+    }
+
+    /* 4. Reglas por comercio. */
+    var m = firstMatch(desc);
+    if (m) {
+      /* Un ingreso solo puede caer en categoría 1; un cargo nunca. */
+      var isIncomeCat = m.subId.indexOf('1.') === 0;
+      if (isCredit === isIncomeCat || m.subId.indexOf('10.') === 0 || m.subId.indexOf('11.') === 0) {
+        return done(m.subId, m.score, m.note || 'comercio reconocido', false);
+      }
+    }
+
+    /* 5. Sin regla: un abono es ingreso extra; un cargo va a revisión. */
+    if (isCredit) return done('1.5', 0.3, 'depósito sin identificar', false);
+    return done(null, 0, 'no reconocido — clasifícalo tú', false);
+
+    function firstMatch(d) {
+      for (var j = 0; j < RULES.length; j++) if (RULES[j].re.test(d)) return RULES[j];
+      return null;
+    }
+    function done(subId, score, reason, internal, isRefund) {
+      var it = subId ? CFG.itemsById[subId] : null;
+      return {
+        subId: subId, confidence: score, reason: reason,
+        internal: !!internal, refund: !!isRefund,
+        merchantKey: key,
+        merchant: prettyMerchant(desc),
+        account: accountFor(subId, fileAcc),
+        type: it ? (it.catId === '1' ? 'income' : it.catId === '10' ? 'debt' : it.catId === '11' ? 'saving' : 'expense')
+                 : (isCredit ? 'income' : 'expense')
+      };
+    }
+  }
+
+  /* Un pago a deuda SIEMPRE sale de una cuenta de dinero, nunca de la tarjeta
+     que se está pagando: si no, el saldo subiría en vez de bajar. */
+  function accountFor(subId, fileAcc) {
+    if (subId && subId.indexOf('10.') === 0) {
+      var acc = CFG.accountById[fileAcc];
+      if (acc && acc.affectsDebt) return 'macu_checking';
+    }
+    return fileAcc;
+  }
+
+  /* --------------------------------------------------------------------------
+     APRENDIZAJE
+     -------------------------------------------------------------------------- */
+  function learn(state, merchantKey, subId) {
+    if (!merchantKey || !CFG.itemsById[subId]) return state;
+    state.merchantRules = state.merchantRules || {};
+    state.merchantRules[merchantKey] = subId;
+    return state;
+  }
+  function forget(state, merchantKey) {
+    if (state.merchantRules) delete state.merchantRules[merchantKey];
+    return state;
+  }
+  /* Aprende de lo que ya tienes capturado a mano: si siempre pones Maverik en
+     5.1, la próxima importación lo sabe sin que configures nada. */
+  function learnFromHistory(state) {
+    var tally = {};
+    (state.transactions || []).forEach(function (t) {
+      if (!t.merchant || t.needsReview) return;
+      var k = normMerchant(t.merchant);
+      if (!k) return;
+      tally[k] = tally[k] || {};
+      tally[k][t.subId] = (tally[k][t.subId] || 0) + 1;
+    });
+    var out = {};
+    Object.keys(tally).forEach(function (k) {
+      var best = null, total = 0;
+      Object.keys(tally[k]).forEach(function (s) {
+        total += tally[k][s];
+        if (!best || tally[k][s] > tally[k][best]) best = s;
+      });
+      /* Solo si es consistente: 2 veces o más y al menos 80% del total. */
+      if (tally[k][best] >= 2 && tally[k][best] / total >= 0.8) out[k] = best;
+    });
+    return out;
+  }
+
+  var API = {
+    normMerchant: normMerchant, prettyMerchant: prettyMerchant,
+    classify: classify, learn: learn, forget: forget, learnFromHistory: learnFromHistory,
+    RULES: RULES, INTERNAL: INTERNAL
+  };
+  root.FinClassify = API;
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

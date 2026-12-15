@@ -1,0 +1,118 @@
+/* Pantalla de revisión del estado de cuenta: lo que leyó, lo que supo clasificar
+   y lo que necesita que tú decidas. Sin DOM propio: devuelve HTML. */
+(function (root) {
+  'use strict';
+  var CFG = root.FinConfig || require('./config.js');
+  var E   = root.FinEngine || require('./engine.js');
+  /* esc propio: ui.js solo corre en el navegador y esto debe poder probarse en Node. */
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function money(n) { return E.money(Math.abs(Number(n) || 0)); }
+
+  /* Un <select> con todo el catálogo, agrupado por categoría. */
+  var catOptionsCache = null;
+  function catOptions(sel) {
+    if (!catOptionsCache) {
+      var h = '';
+      CFG.CATALOG.forEach(function (c) {
+        h += '<optgroup label="' + esc(c.id + '. ' + c.name) + '">';
+        c.items.forEach(function (it) {
+          h += '<option value="' + it.id + '">' + esc(it.id + ' ' + it.name) + '</option>';
+        });
+        h += '</optgroup>';
+      });
+      catOptionsCache = h;
+    }
+    var h2 = '<option value="">— sin clasificar —</option>' + catOptionsCache;
+    return sel ? h2.replace('value="' + sel + '"', 'value="' + sel + '" selected') : h2;
+  }
+
+  function accOptions(sel) {
+    return CFG.ACCOUNTS.map(function (a) {
+      return '<option value="' + a.id + '"' + (a.id === sel ? ' selected' : '') + '>' +
+             esc(a.short || a.name) + '</option>';
+    }).join('');
+  }
+
+  function rowState(x) {
+    if (x.internal)  return { cls: 'mut',      txt: 'Interno · no es gasto' };
+    if (x.duplicate) return { cls: 'warn',     txt: 'Duplicado · ' + x.dupReason };
+    if (!x.subId)    return { cls: 'crit',     txt: 'Dime qué es' };
+    if (x.confidence < 0.6) return { cls: 'warn', txt: 'Revísalo: ' + x.reason };
+    if (x.refund)    return { cls: 'good',     txt: 'Devolución' };
+    return { cls: 'good', txt: x.reason };
+  }
+
+  function reviewPanel(batch) {
+    var s = batch.stats;
+    var meses = Object.keys(s.months).sort();
+    var rango = meses.length ? (E.monthLabel(meses[0]) + (meses.length > 1 ? ' a ' + E.monthLabel(meses[meses.length - 1]) : '')) : '—';
+    var acc = CFG.accountById[s.fileAccount];
+
+    var h = '<div class="imp-head">' +
+      '<div class="imp-tiles">' +
+        tile('Leídos', s.total, '') +
+        tile('Entran solos', s.auto, s.auto ? 'good' : '') +
+        tile('Por revisar', s.review, s.review ? 'warn' : 'good') +
+        tile('Internos', s.internal, 'mut') +
+        tile('Duplicados', s.duplicate, s.duplicate ? 'warn' : 'mut') +
+      '</div>' +
+      '<p class="sm mut">Archivo de <b>' + esc(acc ? acc.name : s.fileAccount) + '</b> · ' + esc(rango) +
+        (s.skipped ? ' · ' + s.skipped + (s.skipped === 1 ? ' línea que no era movimiento' : ' líneas que no eran movimientos') : '') + '</p>';
+
+    if (s.newBalance !== null && s.newBalance !== undefined) {
+      h += '<label class="imp-bal"><input type="checkbox" id="impSaveBal" checked> ' +
+           'Guardar el saldo del estado (<b>' + money(s.newBalance) + '</b>) como saldo real' +
+           (s.debtGuess && CFG.debtById[s.debtGuess] ? ' de <b>' + esc(CFG.debtById[s.debtGuess].name) + '</b>' : '') +
+           '</label>';
+    }
+    if (s.review) {
+      h += '<p class="note warn sm">Revisa las filas en ámbar y rojo antes de importar. ' +
+           'Lo que corrijas se aprende: el mismo comercio entrará solo la próxima vez.</p>';
+    }
+    h += '</div>';
+
+    h += '<div class="imp-wrap"><table class="imp"><thead><tr>' +
+         '<th><input type="checkbox" id="impAll" title="Marcar o desmarcar todo"></th>' +
+         '<th>Fecha</th><th>Comercio</th><th class="r">Monto</th><th>Cuenta</th><th>Categoría</th><th>Estado</th>' +
+         '</tr></thead><tbody>';
+
+    var lastMonth = '';
+    batch.items.forEach(function (x) {
+      var mk = E.monthKey(x.date);
+      if (mk !== lastMonth) {
+        lastMonth = mk;
+        h += '<tr class="imp-month"><td colspan="7">' + esc(E.monthLabelLong(mk)) + '</td></tr>';
+      }
+      var st = rowState(x);
+      h += '<tr data-idx="' + x.idx + '" class="' + (x.include ? '' : 'off') + '">' +
+        '<td><input type="checkbox" class="impOn" data-idx="' + x.idx + '"' + (x.include ? ' checked' : '') + '></td>' +
+        '<td class="nw">' + esc(x.date.slice(8) + '/' + x.date.slice(5, 7)) + '</td>' +
+        '<td><div class="imp-m">' + esc(x.merchant) + '</div>' +
+            (x.description && x.description !== x.merchant ? '<div class="imp-d">' + esc(x.description) + '</div>' : '') + '</td>' +
+        '<td class="r nw ' + (x.sign === 'credit' ? 'good' : '') + '">' +
+            (x.sign === 'credit' ? '+' : '') + money(x.amount) + '</td>' +
+        '<td><select class="impAcc" data-idx="' + x.idx + '">' + accOptions(x.account) + '</select></td>' +
+        '<td><select class="impCat" data-idx="' + x.idx + '">' + catOptions(x.subId) + '</select>' +
+            '<button type="button" class="lnk impAllSame" data-idx="' + x.idx + '" ' +
+              'title="Usar esta categoría para todos los movimientos de este comercio en el archivo">todo este comercio</button></td>' +
+        '<td class="sm ' + st.cls + '">' + esc(st.txt) + '</td>' +
+      '</tr>';
+    });
+    h += '</tbody></table></div>';
+    return h;
+  }
+
+  function tile(label, val, cls) {
+    return '<div class="imp-tile"><div class="imp-tv ' + cls + '">' + val + '</div>' +
+           '<div class="imp-tl">' + esc(label) + '</div></div>';
+  }
+
+  var API = { reviewPanel: reviewPanel, catOptions: catOptions, accOptions: accOptions, rowState: rowState };
+  root.FinUIImport = API;
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

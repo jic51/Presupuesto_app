@@ -30,7 +30,7 @@
     <button class="btn btn-ghost btn-sm" id="btnExport" title="Descargar respaldo .json">Respaldar</button>
     <button class="btn btn-ghost btn-sm" id="btnImport" title="Cargar un respaldo .json">Importar</button>
     <button class="btn btn-ghost btn-sm" id="btnExportCsv" title="Exportar movimientos a CSV">CSV</button>
-    <button class="btn btn-ghost btn-sm" id="btnImportCsv" title="Importar un CSV del banco">CSV banco</button>
+    <button class="btn btn-ghost btn-sm" id="btnImportCsv" title="Subir un estado de cuenta del banco (PDF o CSV): la app lo lee, lo clasifica y te lo muestra para revisar">Subir estado</button>
     <button class="icon-btn" id="btnTheme" title="Claro / oscuro" aria-label="Cambiar tema">◐</button>
     <button class="icon-btn" id="btnHelp" title="Cómo se usa" aria-label="Ayuda">?</button>
   </div>
@@ -59,8 +59,18 @@
 </div>
 
 <input type="file" id="fileImport" accept=".json,application/json" class="hide">
-<input type="file" id="fileCsv" accept=".csv,text/csv" class="hide">
+<input type="file" id="fileCsv" accept=".csv,.pdf,.txt,text/csv,application/pdf,text/plain" class="hide" multiple>
 <div id="toast"></div>
+
+<dialog id="dlgImport" class="wide">
+  <div class="dh" id="dlgImpTitle">Revisar lo que leí del estado de cuenta</div>
+  <div class="db" id="dlgImpBody"></div>
+  <div class="df">
+    <span class="sm mut" id="dlgImpCount" style="margin-right:auto"></span>
+    <button class="btn" id="dlgImpCancel">Cancelar</button>
+    <button class="btn btn-pri" id="dlgImpOk">Importar los marcados</button>
+  </div>
+</dialog>
 
 <dialog id="dlgDebt">
   <div class="dh" id="dlgDebtTitle">Deuda</div>
@@ -81,6 +91,7 @@
       <li><b>Los gastos que no son mensuales van a un fondo.</b> DMV, cambio de aceite, una llanta, regalos: aportas poco cada mes y cuando llega el gasto sale del fondo, no te descuadra el mes.</li>
       <li><b>Captura el saldo real de cada deuda</b> una vez al mes (pestaña Deudas). La proyección arranca de ahí, no de un número viejo escrito en el código.</li>
       <li><b>Los meses de 5 cheques son tu palanca.</b> La app los marca. Ese cheque extra va completo a <i>10.5 Abono extraordinario</i>: en el simulador ves cuántos meses te adelanta.</li>
+      <li><b>Sube tus estados de cuenta</b> con el botón <i>Subir estado</i>: PDF o CSV, varios a la vez. La app reconoce el comercio, propone la categoría y la cuenta, deja fuera los movimientos internos y los duplicados, y te enseña todo antes de guardar. Lo que tú corrijas se aprende: ese comercio entra solo la próxima vez.</li>
     </ol>
     <p class="sm mut" style="margin-top:.8rem">Atajos: ← y → cambian de mes. Toca un monto real en la tabla del mes para ver los comercios de esa sub-categoría.</p>
   </div>
@@ -90,7 +101,11 @@
 <script src="assets/js/config.js"></script>
 <script src="assets/js/engine.js"></script>
 <script src="assets/js/storage.js"></script>
+<script src="assets/js/classify.js"></script>
+<script src="assets/js/import.js"></script>
+<script src="assets/js/pdf-read.js"></script>
 <script src="assets/js/ui.js"></script>
+<script src="assets/js/ui-import.js"></script>
 <script src="assets/js/ui-plan.js"></script>
 <script src="assets/js/app.js"></script>
 <script>

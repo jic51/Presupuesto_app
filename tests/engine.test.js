@@ -1,6 +1,7 @@
 /* Pruebas del motor. Correr: node tests/engine.test.js */
 var CFG = require('../assets/js/config.js');
 var E   = require('../assets/js/engine.js');
+var S   = require('../assets/js/storage.js');
 
 var pass = 0, fail = 0, groupName = '';
 function group(n) { groupName = n; console.log('\n── ' + n); }
@@ -281,6 +282,19 @@ group('Los avisos no se repiten: un solo renglón para los excesos');
   ok(/3 categorías/.test(overs[0].title), 'el título dice cuántas son', overs[0].title);
   ok(/Amazon|Comida rápida/.test(overs[0].text), 'y lista los nombres dentro');
 })();
+
+console.log('\n── Meses históricos (estados de cuenta importados)');
+var hist = S.emptyState();
+['2025-01-04', '2025-01-10'].forEach(function (d, i) {
+  hist.transactions.push(S.normalizeTx({ date: d, subId: i ? '3.1' : '2.1', amount: i ? 132.4 : 1235, merchant: 'x' }));
+});
+hist.transactions.push(S.normalizeTx({ date: '2025-01-03', subId: '1.1', amount: 712.5, merchant: 'nomina' }));
+var al = E.alerts(hist, '2025-01');
+ok(al.some(function (a) { return a.title === 'Mes histórico'; }), 'un mes anterior al plan se marca como histórico');
+ok(!al.some(function (a) { return /no cuadra/.test(a.title); }), 'no se le reclama al pasado que el plan no cuadre');
+ok(!al.some(function (a) { return /5 cheques/.test(a.title); }), 'ni se le pide mandar el cheque extra a deuda');
+var alPlan = E.alerts(hist, CFG.PLAN.startMonth);
+ok(!alPlan.some(function (a) { return a.title === 'Mes histórico'; }), 'el mes de arranque del plan no es histórico');
 
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');

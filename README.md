@@ -107,8 +107,33 @@ categoría, una cuenta o una deuda nueva: son listas de objetos con comentarios.
 
 - **Respaldar / Importar** — archivo `.json` con todo (movimientos, topes, saldos, fondos).
 - **CSV** — exporta los movimientos con mes y semana ya calculados, para Excel o Sheets.
-- **CSV banco** — carga un CSV descargado de MACU. Detecta fecha, descripción y monto,
-  y deja cada movimiento marcado *clasificar* para que le pongas su sub-categoría.
+- **Subir estado** — arrastra uno o varios estados de cuenta de MACU, en **PDF o CSV**.
+  La app los lee, reconoce el comercio y propone categoría, cuenta y tipo de movimiento.
+  Después te enseña **todo lo que entendió, antes de guardar nada**:
+
+  | Lo que hace | Por qué importa |
+  |---|---|
+  | Reconoce ~90 comercios por nombre (Sam's, Maverik, Rocky Mountain Power, Summerwood, IRS…) | No tienes que clasificar fila por fila |
+  | Sabe de qué cuenta es el archivo leyendo **el encabezado**, no los movimientos | Un "APPLE CARD PAYMENT" dentro del estado de cheques no convierte el archivo en estado de Apple Card |
+  | Marca los movimientos **internos** (el "PAYMENT – THANK YOU" de la tarjeta) y los deja fuera | Si entraran, tu ingreso saldría inflado y el pago contado dos veces |
+  | Detecta **duplicados** contra lo que ya tienes y dentro del mismo archivo | Puedes volver a subir el mismo PDF sin miedo |
+  | Un pago a deuda nunca se carga a la tarjeta que se está pagando | El saldo no se mueve en la dirección equivocada |
+  | Lee el **saldo nuevo** del estado y te ofrece guardarlo como saldo real de esa deuda | La proyección arranca del número del banco, no de uno viejo |
+  | **Aprende de tus correcciones**: lo que tú clasifiques, el mismo comercio entra solo la próxima vez | Cada mes que pasa hay menos que revisar |
+
+  Botón *todo este comercio*: clasificas una fila y se aplica a todas las del mismo
+  comercio en el archivo.
+
+  Los PDF se leen con [pdf.js](https://mozilla.github.io/pdf.js/) incluido en el repo
+  (`assets/vendor/`, Apache-2.0): el archivo **no sale de tu navegador**. Eso sí, los
+  módulos ES no cargan desde `file://`, así que para PDF hay que abrir la app desde su
+  dirección web o instalada en el teléfono; el CSV funciona en los dos casos.
+
+### Meses anteriores al plan
+
+El plan arranca en **Dic 2026**, pero si importas estados de 2025 y 2026 la app extiende
+el selector de meses hacia atrás hasta tu movimiento más antiguo. Esos meses se marcan
+**histórico**: ves en qué se fue el dinero, sin metas ni regaños sobre algo que ya pasó.
 
 ## 7. Privacidad
 

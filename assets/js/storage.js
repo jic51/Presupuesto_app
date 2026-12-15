@@ -88,6 +88,8 @@
       account: CFG.accountById[t.account] ? t.account : mapLegacyMethod(t.method),
       note: String(t.note || '').slice(0, 300),
       type: type,
+      imported: !!t.imported,
+      needsReview: !!t.needsReview,
       createdAt: t.createdAt || new Date().toISOString()
     };
   }
@@ -180,32 +182,6 @@
     return head.join(',') + '\n' + rows.join('\n');
   }
 
-  /* Importar un CSV del banco: Fecha, Descripción, Monto. Queda "sin clasificar"
-     en 9.1 para que el usuario lo reasigne desde la app. */
-  function importBankCSV(text) {
-    var lines = String(text).split(/\r?\n/).filter(function (l) { return l.trim(); });
-    if (!lines.length) return [];
-    var sep = (lines[0].match(/;/g) || []).length > (lines[0].match(/,/g) || []).length ? ';' : ',';
-    var head = splitCSV(lines[0], sep).map(function (h) { return h.toLowerCase().trim(); });
-    var iDate = findCol(head, ['date', 'fecha', 'posted', 'transaction date']);
-    var iDesc = findCol(head, ['description', 'descripcion', 'payee', 'merchant', 'name', 'memo']);
-    var iAmt = findCol(head, ['amount', 'monto', 'importe', 'debit']);
-    if (iDate < 0 || iAmt < 0) throw new Error('El CSV necesita al menos una columna de fecha y una de monto.');
-    var out = [];
-    lines.slice(1).forEach(function (l) {
-      var c = splitCSV(l, sep);
-      var d = normDate(c[iDate]);
-      var a = parseFloat(String(c[iAmt] || '').replace(/[$,\s]/g, ''));
-      if (!d || !isFinite(a) || a === 0) return;
-      out.push({
-        id: newId(), date: d, subId: a > 0 ? '1.5' : '9.1',
-        amount: Math.abs(a), merchant: String(c[iDesc] || 'Importado').slice(0, 120),
-        account: 'macu_checking', note: 'Importado de CSV — clasificar',
-        type: a > 0 ? 'income' : 'expense', needsReview: true, createdAt: new Date().toISOString()
-      });
-    });
-    return out;
-  }
   function splitCSV(line, sep) {
     var out = [], cur = '', q = false;
     for (var i = 0; i < line.length; i++) {
@@ -238,7 +214,7 @@
     KEY: KEY, SCHEMA: SCHEMA, emptyState: emptyState, migrate: migrate,
     normalizeTx: normalizeTx, newId: newId, load: load, save: save,
     exportJSON: exportJSON, importJSON: importJSON, exportCSV: exportCSV,
-    importBankCSV: importBankCSV, getWarnings: getWarnings
+     getWarnings: getWarnings
   };
   root.FinStore = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
