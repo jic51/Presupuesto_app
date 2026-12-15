@@ -59,7 +59,7 @@ ok(cl('OX GLASS LLC PAYROLL', 'credit').subId === '1.1', 'nómina OX Glass → 1
 ok(cl('MERIT MEDICAL SYSTEMS DIR DEP', 'credit').subId === '1.1', 'nómina anterior también → 1.1');
 ok(cl('IRS TREAS 310 TAX REF', 'credit').subId === '1.2', 'reembolso federal → 1.2');
 ok(cl('STATE OF UTAH TAX COMMISSION', 'credit').subId === '1.3', 'reembolso estatal → 1.3');
-ok(cl('ZELLE FROM KARL GODITO', 'credit').subId === '1.4', 'Zelle recibido → 1.4');
+ok(cl('ZELLE FROM PERSONA EJEMPLO', 'credit').subId === '1.4', 'Zelle recibido → 1.4');
 ok(cl('DEPOSITO DESCONOCIDO 99', 'credit').subId === '1.5', 'depósito sin identificar → 1.5 con baja confianza');
 ok(cl('DEPOSITO DESCONOCIDO 99', 'credit').confidence < 0.5, 'y queda marcado para revisión');
 
@@ -136,7 +136,7 @@ catch (e) { ok(/fecha y monto/.test(e.message), 'rechaza un archivo sin fecha ni
 group('PDF: texto de un estado de cuenta');
 var pdfTxt = [
   'MOUNTAIN AMERICA CREDIT UNION',
-  'REWARDS VISA PLATINUM  XXXX6337',
+  'REWARDS VISA PLATINUM  XXXX0000',
   'Statement Period 11/01/2026 - 11/30/2026',
   'Previous Balance                    8,412.09',
   '  11/03  11/04  SAMS CLUB #4721 WEST JORDAN UT          132.40',
@@ -207,7 +207,7 @@ var chk = 'Mountain America Credit Union\nAccount: CHECKING ID 50\n\n' +
           '02/15/2025,APPLE CARD GSBANK PAYMENT,-173.00,5250.99\n';
 ok(I.detectAccount(chk) === 'macu_checking', 'un pago a la Apple Card NO convierte el archivo en estado de Apple Card', I.detectAccount(chk));
 ok(I.detectDebt(chk) === null, 'y tampoco lo vuelve el estado de una deuda', I.detectDebt(chk));
-var visaHdr = 'MOUNTAIN AMERICA\nREWARDS VISA PLATINUM XXXX6337\n  11/03  SAMS CLUB  12.00\n';
+var visaHdr = 'MOUNTAIN AMERICA\nREWARDS VISA PLATINUM XXXX0000\n  11/03  SAMS CLUB  12.00\n';
 ok(I.detectAccount(visaHdr) === 'macu_visa', 'el encabezado de la Visa sí se reconoce');
 
 group('Un depósito en cheques es ingreso, no devolución');
@@ -216,6 +216,90 @@ ok(bchk.items[0].subId === '1.1' && !bchk.items[0].refund, 'la nómina entra com
 ok(bchk.items[0].account === 'macu_checking', 'y en la cuenta de cheques', bchk.items[0].account);
 ok(cl('OX GLASS LLC PAYROLL', 'credit', 'macu_visa').refund === false,
    'ni siquiera en el estado de una tarjeta un ingreso se marca devolución');
+
+
+/* ==================================================================
+   Formato real de Mountain America. Los textos de tests/fixtures/ son
+   inventados, pero copian renglón por renglón la forma de un estado
+   de cuenta de MACU: varias cuentas en un mismo PDF, el comercio en
+   las líneas de abajo y el signo pegado al monto.
+   ================================================================== */
+var fs = require('fs');
+function fixture(n) { return fs.readFileSync(__dirname + '/fixtures/' + n + '.txt', 'utf8'); }
+var CHQ = I.parseStatementText(fixture('macu-cheques'));
+var VISA = I.parseStatementText(fixture('macu-visa'));
+function fila(p, re) { return p.rows.filter(function (r) { return re.test(r.description); })[0]; }
+
+group('Un PDF de MACU no es una cuenta: son varias');
+ok(CHQ.source === 'macu', 'reconoce el formato de MACU', CHQ.source);
+ok(Object.keys(CHQ.meta.sections).length === 4, 'encuentra las 4 secciones del estado', CHQ.meta.sections);
+ok(fila(CHQ, /SUN COAST/).account === 'macu_checking', 'lo de la cuenta de cheques queda en cheques');
+ok(fila(CHQ, /UTAHTAXRFD/).account === 'macu_savings', 'y lo de ahorros en ahorros');
+
+group('El comercio no está en el renglón del monto, sino debajo');
+ok(/ROCKYMTN/.test(fila(CHQ, /ROCKYMTN/).description), 'pega las líneas de continuación');
+ok(/GOOGLE/.test(fila(CHQ, /Debit Card/).description),
+   '"Withdrawal Debit Card" solo sirve si se le pega el comercio de la línea siguiente',
+   fila(CHQ, /Debit Card/).description);
+ok(!/Entry Class Code/.test(fila(CHQ, /ROCKYMTN/).description), 'y tira la basura del formato');
+
+group('El signo del monto manda');
+ok(fila(CHQ, /Merit Medic/).sign === 'credit', 'un depósito entra');
+ok(fila(CHQ, /SUN COAST/).sign === 'debit', 'un retiro sale');
+ok(fila(VISA, /RESTAURANTE/).sign === 'debit', 'una compra con la Visa es cargo');
+ok(fila(VISA, /Payment Transfer/).sign === 'credit', 'y el pago de la Visa es abono');
+
+group('No se cuela la basura del estado');
+ok(!CHQ.rows.some(function (r) { return /Previous Balance|Ending Balance|Dividend/i.test(r.description); }),
+   'saldos y dividendos no son movimientos');
+ok(!CHQ.rows.some(function (r) { return /Withdrawal ACH/.test(r.description); }),
+   'el resumen de cargos del final no se cuenta otra vez');
+ok(CHQ.rows.filter(function (r) { return r.amount === 302.36; }).length === 1,
+   'CREDIT FIRST aparece una sola vez, no dos', CHQ.rows.filter(function (r) { return r.amount === 302.36; }).length);
+ok(VISA.rows.length === 4, 'de la Visa salen 4 movimientos, sin la tabla de abajo', VISA.rows.length);
+
+group('Saldos y tasas reales del estado');
+ok(CHQ.meta.snapshots[0].balance === 9659.18, 'lee el saldo final del préstamo', CHQ.meta.snapshots);
+ok(CHQ.meta.snapshots[0].apr === 13.49, 'y su tasa real, en vez de la supuesta');
+ok(VISA.meta.snapshots[0].debtId === 'visa_macu' && VISA.meta.snapshots[0].balance === 115.99,
+   'y el saldo nuevo de la Visa', VISA.meta.snapshots);
+
+group('El pago del préstamo se cuenta una vez, no dos');
+var bq = I.buildBatch(blank(), CHQ, {});
+var pagos = bq.items.filter(function (x) { return x.amount === 340.82; });
+ok(pagos.length === 2, 'el movimiento sale en la cuenta que pagó y en la del préstamo', pagos.length);
+ok(pagos.filter(function (x) { return x.include; }).length === 1, 'pero solo entra uno');
+ok(pagos.filter(function (x) { return x.include; })[0].subId === '10.2', 'y entra como pago del Signature Loan');
+ok(pagos.filter(function (x) { return !x.include; })[0].internal === true, 'el reflejo del préstamo queda marcado interno');
+
+group('Los traspasos entre tus propias cuentas no son ingreso ni gasto');
+var tras = bq.items.filter(function (x) { return /Transfer S\d+ TO S\d+/.test(x.description); });
+ok(tras.length === 2, 'hay dos traspasos internos en el estado', tras.length);
+ok(tras.every(function (x) { return x.internal && !x.include; }), 'y ninguno se importa');
+
+group('Lo que sí entra, entra clasificado');
+var byId = {};
+bq.items.forEach(function (x) { if (x.include) byId[x.subId] = (byId[x.subId] || 0) + 1; });
+ok(byId['1.1'] === 1, 'la nómina');
+ok(byId['2.2'] === 1, 'la luz');
+ok(byId['3.2'] === 1, 'el súper');
+ok(byId['7.1'] === 1, 'la suscripción que venía escondida en la línea de abajo');
+ok(byId['10.2'] === 1, 'el pago del préstamo');
+ok(byId['10.6'] === 1, 'el pago a Credit First');
+
+group('Lo que no se entiende empieza desmarcado');
+var raro = bq.items.filter(function (x) { return /SUN COAST/.test(x.description); })[0];
+ok(raro.subId === null && raro.include === false, 'un comercio desconocido no se importa a ciegas', raro);
+
+group('La Visa de MACU');
+var bv = I.buildBatch(blank(), VISA, {});
+var m = {};
+bv.items.forEach(function (x) { m[x.description.slice(0, 12)] = x; });
+ok(bv.items.every(function (x) { return x.account === 'macu_visa' || x.subId === '10.1'; }),
+   'todo se carga a la Visa, salvo el pago que sale de otra cuenta');
+ok(m['WM SUPERCENT'].subId === '3.2', 'WM SUPERCENTER es Walmart');
+ok(m['TST*RESTAURA'].subId === '4.2', 'TST* es un restaurante cobrando por Toast');
+ok(m['UNIVSTORE - '].subId === '8.6', 'la librería universitaria es educación');
 
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');

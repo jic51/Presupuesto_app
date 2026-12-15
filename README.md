@@ -113,7 +113,11 @@ categoría, una cuenta o una deuda nueva: son listas de objetos con comentarios.
 
   | Lo que hace | Por qué importa |
   |---|---|
-  | Reconoce ~90 comercios por nombre (Sam's, Maverik, Rocky Mountain Power, Summerwood, IRS…) | No tienes que clasificar fila por fila |
+  | Entiende el formato real de MACU: un PDF con **varias cuentas** (Checking ID 50, Savings ID 01, Money Market ID 20, Signature Loan ID 02) y cada movimiento va a la suya | Un solo archivo deja todo en su lugar |
+  | Pega las **líneas de abajo**, donde MACU pone el comercio de verdad (`Withdrawal Debit Card` → `GOOGLE *Google One`) | Sin eso, la mitad de los movimientos no se pueden clasificar |
+  | Los traspasos entre tus propias cuentas (`Transfer S50 TO S20`) se marcan internos | Son el mismo dinero: contarlos inventaría ingresos y gastos |
+  | Lee el **APR y el saldo final** de la sección del préstamo | La proyección usa la tasa del banco, no una supuesta |
+  | Reconoce ~100 comercios por nombre (Sam's, Winco, Maverik, Rocky Mountain Power, Merit Medical, IRS…) | No tienes que clasificar fila por fila |
   | Sabe de qué cuenta es el archivo leyendo **el encabezado**, no los movimientos | Un "APPLE CARD PAYMENT" dentro del estado de cheques no convierte el archivo en estado de Apple Card |
   | Marca los movimientos **internos** (el "PAYMENT – THANK YOU" de la tarjeta) y los deja fuera | Si entraran, tu ingreso saldría inflado y el pago contado dos veces |
   | Detecta **duplicados** contra lo que ya tienes y dentro del mismo archivo | Puedes volver a subir el mismo PDF sin miedo |

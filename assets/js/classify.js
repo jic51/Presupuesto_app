@@ -59,16 +59,22 @@
   var INTERNAL = [
     { re: /\b(payment\s*[-–]?\s*thank\s*you|thank\s*you\s*for\s*your\s*payment|pymt\s*thank)\b/i, what: 'pago recibido en la tarjeta' },
     { re: /\b(online\s*banking\s*transfer|a2a\s*transfer|internal\s*transfer|transfer\s*(to|from)\s*(share|savings|checking|account)|xfer)\b/i, what: 'traspaso entre cuentas propias' },
-    { re: /\b(autopay|auto\s*pay)\b.*\b(card|visa)\b/i, what: 'pago automático de tarjeta' }
+    { re: /\b(autopay|auto\s*pay)\b.*\b(card|visa)\b/i, what: 'pago automático de tarjeta' },
+    /* MACU mueve el dinero entre tus propias cuentas todo el tiempo:
+       "Transfer S50 TO S20" es tu sueldo pasando de cheques a Money Market.
+       Contarlo sería inventar un gasto y un ingreso que nunca existieron. */
+    { re: /\btransfer\s+S\d+\s+TO\s+S\d+\b/i, what: 'traspaso entre tus cuentas MACU' }
   ];
 
   var RULES = [
     /* ---- 1 INGRESOS ---- */
     R(/\b(ox\s*glass|oxglass)s?\b/i, '1.1'),
-    R(/\b(merit\s*medical)\b/i, '1.1', 1, 'empleo anterior'),
+    R(/\b(merit\s*medic\w*)\b/i, '1.1'),
+    R(/\b(doordash|uber\s*(usa|eats|bv|trip)|lyft\s*driver|instacart|grubhub)\b/i, '1.5', 1, 'ingreso de apps'),
+    R(/\bdeposit\s+by\s+check\b/i, '1.5', 0.55, 'cheque depositado — di de qué fue'),
     R(/\b(payroll|direct\s*dep|dir\s*dep|salary|nomina|nómina)\b/i, '1.1', 0.75),
     R(/\b(irs\s*treas|irs\s*tax\s*ref|us\s*treasury|tax\s*ref.*irs)s?\b/i, '1.2'),
-    R(/\b(state\s*of\s*utah|utah\s*state\s*tax|tax\s*commission|utah\s*tax\s*ref)s?\b/i, '1.3'),
+    R(/\b(state\s*of\s*utah|utah\s*state\s*tax|tax\s*commission|utah\s*tax\s*ref|utahtaxrfd)s?\b/i, '1.3'),
     R(/\b(zelle|venmo|cash\s*app)\b.*\b(from|recv|received|deposit)\b/i, '1.4', 0.8),
     R(/\b(karl\s*godito|godito)\b/i, '1.4', 0.9),
 
@@ -84,6 +90,8 @@
 
     /* ---- 2 VIVIENDA Y SERVICIOS ---- */
     R(/\b(summerwood)s?\b/i, '2.1'),
+    R(/\b(rockymtn|rocky\s*mtn|pacificorp|power\s*bill)\b/i, '2.2', 1, 'recibo de luz'),
+    R(/\b(bear\s*river\s*mut\w*)\b/i, '2.6', 1, 'seguro'),
     R(/\b(apartment|apts|rent|renta|leasing|property\s*mgmt)\b/i, '2.1', 0.55),
     R(/\b(rocky\s*mountain\s*power|rmp\s*utah|pacificorp)s?\b/i, '2.2'),
     R(/\b(enbridge|questar|dominion\s*energy|gas\s*company)s?\b/i, '2.3'),
@@ -100,6 +108,7 @@
     R(/\b(parking|airport\s*park|toll|car\s*wash|lavado)s?\b/i, '5.5'),
 
     /* ---- 3 SUPERMERCADO ---- */
+    R(/\b(winco\s*foods?|wm\s*supercenter)\b/i, '3.2'),
     R(/\b(sam'?s\s*club|sams\s*club|costco\s*whse|costco\s*wholesale)s?\b/i, '3.1'),
     R(/\b(wal[-\s]?mart|walmart|smith'?s\s*food|smiths|harmons|kroger|associated\s*food|macey'?s|lin'?s\s*market|winco|target\s*grocery)s?\b/i, '3.2'),
     R(/\b(rancho\s*markets?|h\s*mart|hmart|el\s*rancho|la\s*michoacana|carniceria|supermercado|mercado)s?\b/i, '3.3'),
@@ -107,6 +116,8 @@
 
     /* ---- 4 SALIDAS A COMER ---- */
     R(/\b(mcdonald'?s?|burger\s*king|wendy'?s|kfc|taco\s*bell|subway|little\s*caesar|arby'?s|jack\s*in\s*the\s*box|carl'?s\s*jr|chick[-\s]?fil[-\s]?a|in[-\s]?n[-\s]?out|panda\s*express|del\s*taco|sonic\s*drive|five\s*guys|wingstop|popeyes|apollo\s*burger|rancheritos|cafe\s*rio|costa\s*vida|crown\s*burger)s?\b/i, '4.1'),
+    /* Los POS modernos anteponen su marca: TST* es Toast, SQ * es Square. */
+    R(/(\btst\s*\*|\bsq\s*\*|\btoast\s*tab\b|\bbeto'?s\b|\bbetos\b)/i, '4.2', 0.8, 'restaurante'),
     R(/\b(buffet|carnival|steakhouse|restaurant|grill|cantina|taqueria|mariscos|sushi|thai|china\s*garden|olive\s*garden|applebee|chili'?s|ihop|denny'?s|village\s*inn|texas\s*roadhouse|red\s*lobster)s?\b/i, '4.2'),
     R(/\b(domino|pizza\s*hut|papa\s*john|pizza|doordash|uber\s*eats|ubereats|grubhub|postmates|instacart)s?\b/i, '4.3'),
     R(/\b(starbucks|dutch\s*bros|dunkin|panaderia|panadería|bakery|coffee|swig|sodalicious|baskin|cold\s*stone|alicia)s?\b/i, '4.4'),
@@ -121,6 +132,14 @@
     R(/\b(netflix|spotify|disney\s*plus|disney\+|hulu|hbo|max\.com|youtube\s*premium|paramount|peacock|apple\.com\/bill|apple\s*music|audible)s?\b/i, '7.2'),
 
     /* ---- 8 HOGAR, ROPA Y PERSONAL ---- */
+    R(/\b(univstore|university\s*store|bookstore|byui|byu-i|tuition|colegiatura)\b/i, '8.6'),
+    R(/\b(credit\s*first|cfna)\b/i, '10.6', 1, 'pago a Credit First'),
+    R(/\bhome\s*banking\s*transfer\s*to\s*loan\s*0?2\b/i, '10.2'),
+    R(/\bhome\s*banking\s*transfer\s*to\s*loan\s*0?1\b/i, '10.1'),
+    R(/\btransfer\s+S\d+\s+TO\s+L0?1\b/i, '10.1'),
+    R(/\btransfer\s+S\d+\s+TO\s+L0?2\b/i, '10.2'),
+    R(/\btransfer\s+S\d+\s+TO\s+L(0?4|40)\b/i, '10.3'),
+    R(/\b(withdrawal\s+at\s+atm|atm\s*withdrawal)\b/i, '9.1', 0.5, 'retiro en cajero — di en qué se fue'),
     R(/\b(amazon|amzn|amazon\s*mktp|amazon\s*prime)s?\b/i, '8.4'),
     R(/\b(home\s*depot|lowe'?s|ikea|bed\s*bath|wayfair|ace\s*hardware|harbor\s*freight)s?\b/i, '8.1'),
     R(/\b(ross\s*stores|ross\s*dress|tj\s*maxx|marshalls|old\s*navy|shein|temu|nike|adidas|foot\s*locker|burlington|dd'?s\s*discount)s?\b/i, '8.2'),
@@ -160,9 +179,17 @@
       if (INTERNAL[i].re.test(desc)) {
         if (isCardFile && isCredit) return done(null, 1, 'Interno: ' + INTERNAL[i].what, true);
         if (!isCardFile) {
-          /* En cheques, un traspaso a ahorro sí es ahorro; a una deuda, pago. */
+          /* Un traspaso a una deuda sí es un pago. */
           var hit = firstMatch(desc);
-          if (hit && /^1[01]\./.test(hit.subId)) return done(hit.subId, hit.score, 'traspaso identificado', false);
+          if (hit && /^10\./.test(hit.subId)) return done(hit.subId, hit.score, 'traspaso identificado', false);
+          /* Entre dos cuentas tuyas que la app ya lleva (cheques, ahorro, Money
+             Market) el dinero no entra ni sale: aparece en las dos secciones del
+             mismo estado, así que contarlo lo duplicaría. Lo que ahorraste se ve
+             en el saldo de la cuenta, no como movimiento. */
+          if (/\btransfer\s+S\d+\s+TO\s+S\d+\b/i.test(desc)) {
+            return done(null, 1, 'Interno: ' + INTERNAL[i].what, true);
+          }
+          if (hit && /^11\./.test(hit.subId)) return done(hit.subId, hit.score, 'traspaso identificado', false);
           return done(isCredit ? null : '11.1', 0.5, 'traspaso entre cuentas propias', isCredit);
         }
       }
@@ -179,22 +206,27 @@
     }
 
     /* 4. Reglas por comercio. */
-    var m = firstMatch(desc);
-    if (m) {
-      /* Un ingreso solo puede caer en categoría 1; un cargo nunca. */
-      var isIncomeCat = m.subId.indexOf('1.') === 0;
-      if (isCredit === isIncomeCat || m.subId.indexOf('10.') === 0 || m.subId.indexOf('11.') === 0) {
-        return done(m.subId, m.score, m.note || 'comercio reconocido', false);
-      }
-    }
+    var m = firstMatch(desc, isCredit);
+    if (m) return done(m.subId, m.score, m.note || 'comercio reconocido', false);
 
     /* 5. Sin regla: un abono es ingreso extra; un cargo va a revisión. */
     if (isCredit) return done('1.5', 0.3, 'depósito sin identificar', false);
     return done(null, 0, 'no reconocido — clasifícalo tú', false);
 
-    function firstMatch(d) {
-      for (var j = 0; j < RULES.length; j++) if (RULES[j].re.test(d)) return RULES[j];
-      return null;
+    /* Busca la primera regla que case Y que tenga sentido con el signo:
+       "DoorDash" es ingreso si entra dinero y comida a domicilio si sale. */
+    function firstMatch(d, wantIncome) {
+      var libre = null;
+      for (var j = 0; j < RULES.length; j++) {
+        if (!RULES[j].re.test(d)) continue;
+        var esIngreso = RULES[j].subId.indexOf('1.') === 0;
+        var neutra = /^(10|11)\./.test(RULES[j].subId);
+        if (neutra) return RULES[j];
+        if (wantIncome === undefined) return RULES[j];
+        if (esIngreso === wantIncome) return RULES[j];
+        if (!libre) libre = RULES[j];
+      }
+      return wantIncome === undefined ? libre : null;
     }
     function done(subId, score, reason, internal, isRefund) {
       var it = subId ? CFG.itemsById[subId] : null;

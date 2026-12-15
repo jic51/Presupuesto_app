@@ -7,7 +7,7 @@ function ok(c, m, x) { if (c) { pass++; console.log('  ✓ ' + m); } else { fail
 console.log('\n── Migración del archivo v2 (month/week manuales → fecha real)');
 var v2 = { transactions: [
   { id: 1, month: 'Dic 2026', date: '2026-12-03', week: 'Semana 1', subId: '1.1', merchant: 'OX Glass', method: 'Débito MACU (Checking 50)', amount: 850, note: 'cheque 1' },
-  { id: 2, month: 'Dic 2026', date: '2026-12-05', week: 'Semana 1', subId: '3.1', merchant: "Sam's", method: 'Visa Platinum MACU (6337)', amount: 68.5, note: '' },
+  { id: 2, month: 'Dic 2026', date: '2026-12-05', week: 'Semana 1', subId: '3.1', merchant: "Sam's", method: 'Visa Platinum MACU', amount: 68.5, note: '' },
   { id: 3, month: 'Ago 2028', week: 'Semana 3', subId: '7.4', merchant: 'Abono', method: 'Efectivo', amount: 500 }
 ]};
 var m = S.migrate(v2);

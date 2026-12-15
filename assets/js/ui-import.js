@@ -61,15 +61,23 @@
         tile('Internos', s.internal, 'mut') +
         tile('Duplicados', s.duplicate, s.duplicate ? 'warn' : 'mut') +
       '</div>' +
-      '<p class="sm mut">Archivo de <b>' + esc(acc ? acc.name : s.fileAccount) + '</b> · ' + esc(rango) +
+      '<p class="sm mut">' + (s.sections && Object.keys(s.sections).length > 1
+          ? 'Estado con <b>' + Object.keys(s.sections).length + ' cuentas</b>: ' +
+            esc(Object.keys(s.sections).map(function (k) { return s.sections[k]; }).join(', '))
+          : 'Archivo de <b>' + esc(acc ? acc.name : s.fileAccount) + '</b>') + ' · ' + esc(rango) +
         (s.skipped ? ' · ' + s.skipped + (s.skipped === 1 ? ' línea que no era movimiento' : ' líneas que no eran movimientos') : '') + '</p>';
 
-    if (s.newBalance !== null && s.newBalance !== undefined) {
-      h += '<label class="imp-bal"><input type="checkbox" id="impSaveBal" checked> ' +
-           'Guardar el saldo del estado (<b>' + money(s.newBalance) + '</b>) como saldo real' +
-           (s.debtGuess && CFG.debtById[s.debtGuess] ? ' de <b>' + esc(CFG.debtById[s.debtGuess].name) + '</b>' : '') +
-           '</label>';
+    /* Saldos reales que trae el estado: lo mejor que puede pasarle a la proyección. */
+    var snaps = (s.snapshots || []).filter(function (x) { return x.debtId && CFG.debtById[x.debtId] && x.balance != null; });
+    if (!snaps.length && s.newBalance != null && s.debtGuess && CFG.debtById[s.debtGuess]) {
+      snaps = [{ debtId: s.debtGuess, balance: s.newBalance, apr: null }];
     }
+    snaps.forEach(function (x, i) {
+      h += '<label class="imp-bal"><input type="checkbox" class="impSaveBal" data-snap="' + i + '" checked> ' +
+           'Guardar <b>' + money(x.balance) + '</b> como saldo real de <b>' + esc(CFG.debtById[x.debtId].name) + '</b>' +
+           (x.apr ? ' y su tasa <b>' + x.apr.toFixed(2) + '%</b>' : '') + '</label>';
+    });
+    batch.__snaps = snaps;
     if (s.review) {
       h += '<p class="note warn sm">Revisa las filas en ámbar y rojo antes de importar. ' +
            'Lo que corrijas se aprende: el mismo comercio entrará solo la próxima vez.</p>';

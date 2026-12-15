@@ -37,16 +37,23 @@
 
     var t = [];
     t.push(tile('Ingreso del mes', M(inc.realTotal),
-      inc.receivedChecks + ' de ' + inc.expectedChecks + ' cheques · proyección ' + M(inc.projected),
-      inc.isFiveCheckMonth ? 'fine' : ''));
+      row ? inc.receivedChecks + ' de ' + inc.expectedChecks + ' cheques · proyección ' + M(inc.projected)
+          : 'Lo que de verdad entró ese mes',
+      row && inc.isFiveCheckMonth ? 'fine' : ''));
     t.push(tile('Gasto operativo real', M(ro.operating.real),
-      'Tope del mes ' + M(ro.operating.planMax) + ' · usado ' + Math.round(pct(ro.operating.real, ro.operating.planMax)) + '%',
-      ro.operating.real > ro.operating.planMax ? 'alarm' : ''));
+      row ? 'Tope del mes ' + M(ro.operating.planMax) + ' · usado ' + Math.round(pct(ro.operating.real, ro.operating.planMax)) + '%'
+          : 'Lo que de verdad salió, sin pagos a deuda ni ahorro',
+      row && ro.operating.real > ro.operating.planMax ? 'alarm' : ''));
     var pend = inc.pendingChecks;
-    t.push(tile('Saldo real a hoy', signed(cf.realUnassigned),
-      pend > 0 ? 'Cobrado menos lo que ya salió · faltan ' + pend + ' cheque(s) por ' + M(E.r2(pend * inc.avgCheck))
-               : 'Cobrado menos todo lo que salió · mes completo',
-      cf.realUnassigned < 0 && pend === 0 ? 'alarm' : ''));
+    if (row) {
+      t.push(tile('Saldo real a hoy', signed(cf.realUnassigned),
+        pend > 0 ? 'Cobrado menos lo que ya salió · faltan ' + pend + ' cheque(s) por ' + M(E.r2(pend * inc.avgCheck))
+                 : 'Cobrado menos todo lo que salió · mes completo',
+        cf.realUnassigned < 0 && pend === 0 ? 'alarm' : ''));
+    } else {
+      var deuda = (ro.cats.filter(function (c) { return c.id === '10'; })[0] || { real: 0 }).real;
+      t.push(tile('Pagado a deuda', M(deuda), 'Lo que salió a préstamos y tarjetas ese mes', deuda > 0 ? 'fine' : ''));
+    }
     if (!row) {
       t.push(tile('Deuda total', '—',
         'Mes histórico: la proyección arranca en ' + E.monthLabel(CFG.PLAN.startMonth) + '. Aquí solo registras lo que pasó.', ''));
@@ -55,9 +62,14 @@
         am.freeMonth ? 'Libre de deudas: ' + E.monthLabel(am.freeMonth) + ' (' + am.monthsToFree + ' meses)' : 'Con este plan no se liquida en el horizonte',
         row.totalDebt > 0 ? '' : 'fine'));
     }
-    t.push(tile('Margen para abonar', signed(cf.headroomWorst),
-      cf.squares ? 'Después de topes máximos y mínimos de deuda' : 'FALTAN ' + M(cf.gap) + ' para que el mes cuadre',
-      cf.squares ? 'fine' : 'alarm'));
+    if (row) {
+      t.push(tile('Margen para abonar', signed(cf.headroomWorst),
+        cf.squares ? 'Después de topes máximos y mínimos de deuda' : 'FALTAN ' + M(cf.gap) + ' para que el mes cuadre',
+        cf.squares ? 'fine' : 'alarm'));
+    } else {
+      t.push(tile('Quedó en el mes', signed(cf.realUnassigned),
+        'Todo lo que entró menos todo lo que salió', cf.realUnassigned < 0 ? 'alarm' : 'fine'));
+    }
     return '<div class="tiles">' + t.join('') + '</div>';
 
     function tile(lab, val, hint, mod) {

@@ -25,10 +25,11 @@
      -------------------------------------------------------------------------- */
   var ACCOUNTS = [
     { id: 'macu_checking', name: 'Débito MACU · Checking ID 50', short: 'Débito MACU', affectsDebt: null },
-    { id: 'macu_visa',     name: 'Visa Platinum MACU · 6337',    short: 'Visa MACU',   affectsDebt: 'visa_macu' },
+    { id: 'macu_visa',     name: 'Visa Platinum MACU',              short: 'Visa MACU',   affectsDebt: 'visa_macu' },
     { id: 'apple_card',    name: 'Apple Card · GS Bank',         short: 'Apple Card',  affectsDebt: 'apple_card' },
     { id: 'cash',          name: 'Efectivo',                      short: 'Efectivo',    affectsDebt: null },
     { id: 'zelle',         name: 'Zelle / Venmo',                 short: 'Zelle',       affectsDebt: null },
+    { id: 'macu_savings', name: 'Primary Savings MACU · ID 01', short: 'Ahorro MACU', affectsDebt: null },
     { id: 'macu_mm',       name: 'Money Market MACU · ID 20',     short: 'Money Market',affectsDebt: null }
   ];
 
@@ -81,7 +82,7 @@
      -------------------------------------------------------------------------- */
   var CATALOG = [
     { id: '1', title: 'INGRESOS', kind: 'income', items: [
-      { id: '1.1', name: 'Cheque de nómina OX Glass LLC', hint: 'Semanal, monto variable', kind: 'income', variable: true },
+      { id: '1.1', name: 'Cheque de nómina', hint: 'Semanal o quincenal, monto variable', kind: 'income', variable: true },
       { id: '1.2', name: 'Reembolso de impuestos IRS', hint: 'Anual, febrero (2026: $5,820)', kind: 'income', lump: true },
       { id: '1.3', name: 'Reembolso de impuestos Utah', hint: 'Anual, febrero (2026: $2,022)', kind: 'income', lump: true },
       { id: '1.4', name: 'Zelle / reembolsos de terceros', hint: 'Dinero que te devuelven, no es ingreso nuevo', kind: 'income' },
@@ -137,7 +138,8 @@
       { id: '8.2', name: 'Ropa y calzado', hint: '', kind: 'variable', plan: { min: 0, max: 30 } },
       { id: '8.3', name: 'Bebé / niños', hint: '', kind: 'variable', plan: { min: 0, max: 40 } },
       { id: '8.4', name: 'Amazon y compras en línea', hint: '14 pedidos por $360.86 en 2026 — regla de 48 h', kind: 'variable', plan: { min: 0, max: 40 } },
-      { id: '8.5', name: 'Regalos y celebraciones', hint: 'Sale del fondo', kind: 'fund', fundId: 'f_regalos' }
+      { id: '8.5', name: 'Regalos y celebraciones', hint: 'Sale del fondo', kind: 'fund', fundId: 'f_regalos' },
+      { id: '8.6', name: 'Educación, libros y escuela', hint: 'Colegiaturas, librería universitaria, materiales', kind: 'variable', plan: { min: 0, max: 0 } }
     ]},
 
     { id: '9', title: 'IMPREVISTOS Y FUGAS', kind: 'variable', items: [
@@ -152,7 +154,8 @@
       { id: '10.2', name: 'Pago Signature Loan MACU', hint: '13.49% APR · mín $340.82', kind: 'debt', debtId: 'loan_02' },
       { id: '10.3', name: 'Pago Auto Hyundai Santa Fe', hint: '6.24% APR · mín $312.33', kind: 'debt', debtId: 'auto_40' },
       { id: '10.4', name: 'Pago Apple Card', hint: 'GS Bank · falta saldo y APR', kind: 'debt', debtId: 'apple_card' },
-      { id: '10.5', name: 'Abono extraordinario a deuda', hint: 'Taxes, ventas, cheque extra de 5.ª semana', kind: 'debt', debtId: null, extra: true }
+      { id: '10.5', name: 'Abono extraordinario a deuda', hint: 'Taxes, ventas, cheque extra de 5.ª semana', kind: 'debt', debtId: null, extra: true },
+      { id: '10.6', name: 'Pago Credit First (CFNA)', hint: 'Aparece en tus estados desde 2024; falta saldo y APR', kind: 'debt', debtId: null }
     ]},
 
     { id: '11', title: 'AHORRO Y FONDOS', kind: 'saving', items: [

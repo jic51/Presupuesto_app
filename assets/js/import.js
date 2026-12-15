@@ -114,6 +114,184 @@
                         monto: iAmt >= 0 ? head[iAmt] : (head[iDeb] || '') + '/' + (head[iCred] || '') } };
   }
 
+  /* ===================== ESTADOS DE MACU (formato real) =====================
+     Un PDF de MACU NO es una sola cuenta: trae secciones, una por cuenta.
+       PRIMARY SAVINGS - ID 01 / MONEY MARKET - ID 20 / MYFREE CHECKING - ID 50
+       SIGNATURE LOAN - FIXED - ID 02      (con su APR y su saldo real)
+       01 REWARDS VISA PLATINUM            (en el estado de la Visa, aparte)
+     Y el nombre del comercio casi nunca está en el renglón del monto: viene en
+     las líneas de abajo ("TYPE: POWER BILL CO: ROCKYMTN/PACIFIC"), así que hay
+     que pegarlas antes de clasificar.
+     ========================================================================= */
+  var MACU_MARK  = /(STATEMENT OF ACCOUNT|VISA CREDIT CARD STATEMENT|MOUNTAIN AMERICA)/i;
+  var SECTION_RE = /^(.+?)\s+(?:Continued\s+)?[-–]\s*ID\s*(\d+)\s*$/;
+  var VISA_SEC   = /^\d{2}\s+(REWARDS\s+VISA[\w \-]*|VISA[\w \-]*)$/i;
+  var STOP_RE    = /^(ending\s+(principal\s+)?balance|dividend\s+earned|interest\s+paid|year-to-date|atm\s+(withdrawals|advances)|withdrawals?\s+and\s+other|deposits?\s+and\s+other|\d+\s+(withdrawals|deposits)|statement\s+legend|payment\s+due:|cpi\s+fee|total\s+due|due\s+date:|in\s+case\s+of\s+errors|special\s+rule|how\s+to\s+compute)/i;
+  var FURNITURE  = [
+    /^page\s+\d+\s+of\s+\d+/i, /^statement\s+of\s+account$/i, /^account\s+number:/i,
+    /^statement\s+date:/i, /^credit\s+card\s+no\./i, /^member\s+number/i, /^statement$/i,
+    /^(www\.)?macu\.com$/i, /^\d{3}-\d{3}-\d{4}/i, /^1-800-/, /^p\.?o\.?\s*box/i,
+    /^posting\s+transaction/i, /^date\s+description/i, /^post\s+tran\s+reference/i,
+    /^amount$/i, /^questions\?/i, /^call\s+go\s+to\s+access/i, /^transactions$/i,
+    /^entry\s+class\s+code:/i, /^acceptable\s+payment\s+methods/i, /^[_\s]{10,}$/,
+    /^visa\s+credit\s+card\s+statement$/i, /^payment\s+information/i, /^account\s+summary/i,
+    /^total\s+(shares|loans)/i, /^date\s+amount\s+description/i, /^\*{3}annual/i,
+    /^(late|minimum)\s+(fee|payment)\s+warning/i, /^for\s+information\s+about\s+credit/i,
+    /^please\s+make\s+any\s+address/i, /^payment\s+coupon/i, /^a\s+late\s+charge/i
+  ];
+  /* Renglón de cuenta de depósito o préstamo: monto del movimiento + saldo nuevo. */
+  var SHARE_TX = /^(\d{1,2}\/\d{1,2})\s+(.*?)[\s.]*\.{2,}\s*(-?[\d,]+\.\d{2})\s+(-?[\d,]+\.\d{2})\s*$/;
+  /* Renglón de la Visa: fecha de registro, fecha real, referencia, comercio, monto. */
+  var VISA_TX  = /^(\d{1,2}\/\d{1,2})\s+(?:(\d{1,2}\/\d{1,2})\s+)?(?:(\d{8,})\s+)?(.*?)[\s.]*\.{2,}\s*(-?[\d,]+\.\d{2})\s*$/;
+
+  function isFurniture(l) {
+    for (var i = 0; i < FURNITURE.length; i++) if (FURNITURE[i].test(l)) return true;
+    return false;
+  }
+
+  function sectionFor(name, id) {
+    var n = String(name).toUpperCase();
+    if (/VISA/.test(n))         return { kind: 'card',  account: 'macu_visa',     debtId: 'visa_macu', label: name };
+    if (/LOAN|AUTO|VEHICLE/.test(n)) {
+      var debt = id === '02' ? 'loan_02' : id === '40' ? 'auto_40' : null;
+      if (!debt) debt = /AUTO|VEHICLE|HYUNDAI/.test(n) ? 'auto_40' : 'loan_02';
+      /* El movimiento del préstamo es el reflejo del traspaso que ya está en la
+         cuenta que pagó: se marca interno para no contar el pago dos veces. */
+      return { kind: 'loan', account: 'macu_checking', debtId: debt, label: name, mirror: true };
+    }
+    if (/CHECKING/.test(n) || id === '50') return { kind: 'share', account: 'macu_checking', label: name };
+    if (/MONEY\s*MARKET/.test(n) || id === '20') return { kind: 'share', account: 'macu_mm', label: name };
+    if (/SAVINGS/.test(n) || id === '01')  return { kind: 'share', account: 'macu_savings', label: name };
+    return { kind: 'share', account: 'macu_checking', label: name };
+  }
+
+  function parseMACU(text) {
+    var all = String(text).replace(/\r/g, '').replace(/ /g, ' ');
+    var lines = all.split('\n');
+    var meta = macuMeta(all);
+    var rows = [], snapshots = [], skipped = 0;
+    var sec = null, cur = null, seenSections = {};
+
+    function close() {
+      if (!cur) return;
+      cur.description = clean(cur.main + ' ' + cur.extra.join(' '));
+      delete cur.main; delete cur.extra;
+      rows.push(cur);
+      cur = null;
+    }
+
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i].replace(/\s+$/, '').replace(/^\s+/, '');
+      if (!l) continue;
+
+      /* ¿Empieza una sección de cuenta? */
+      var ms = SECTION_RE.exec(l);
+      if (ms && !/^\d{1,2}\/\d{1,2}/.test(l)) {
+        close(); sec = sectionFor(ms[1], ms[2]);
+        seenSections[sec.debtId || sec.account] = sec.label;
+        continue;
+      }
+      if (VISA_SEC.test(l)) { close(); sec = sectionFor(l.replace(/^\d+\s+/, ''), '01'); seenSections[sec.debtId || sec.account] = sec.label; continue; }
+
+      /* Saldos que valen la pena guardar. */
+      var sn = /^(?:\d{1,2}\/\d{1,2}\s+)?Ending\s+Principal\s+Balance[\s.]*([\d,]+\.\d{2})/i.exec(l);
+      if (sn && sec && sec.debtId) { snapshots.push({ debtId: sec.debtId, balance: num(sn[1]), apr: meta.apr || null }); close(); sec = null; continue; }
+
+      if (STOP_RE.test(l)) { close(); if (/statement\s+legend|in\s+case\s+of\s+errors|special\s+rule|how\s+to\s+compute/i.test(l)) sec = null; else sec = sec && sec.kind === 'card' ? null : sec; continue; }
+      if (isFurniture(l)) continue;
+      if (!sec) continue;
+
+      var m = sec.kind === 'card' ? VISA_TX.exec(l) : SHARE_TX.exec(l);
+      if (m) {
+        close();
+        var dstr  = m[1];
+        var desc  = sec.kind === 'card' ? m[4] : m[2];
+        var amtS  = sec.kind === 'card' ? m[5] : m[3];
+        var bal   = sec.kind === 'card' ? null : num(m[4]);
+        var date  = macuDate(dstr, meta);
+        var amt   = num(amtS);
+        if (!date || amt == null || amt === 0) { skipped++; continue; }
+        /* En MACU el signo del monto ya dice todo: negativo sale, positivo entra.
+           En la Visa, un cargo es positivo y un abono viene con signo. */
+        var esCargo = sec.kind === 'card' ? amt > 0 : amt < 0;
+        cur = {
+          date: date, main: desc, extra: [],
+          amount: Math.abs(amt), sign: esCargo ? 'debit' : 'credit',
+          account: sec.account, section: sec.label, sectionKind: sec.kind,
+          debtId: sec.debtId || null, mirror: !!sec.mirror, balance: bal, raw: l
+        };
+        continue;
+      }
+
+      /* Línea de continuación: aquí viene el nombre real del comercio. */
+      if (cur && !/^\d{1,2}\/\d{1,2}\/\d{2}/.test(l)) {
+        if (/^-?[\d,]+\.\d{2}\s+Principal/i.test(l)) { cur.split = l; continue; }
+        var t = l.replace(/^\d{1,2}\/\d{1,2}\s+/, '').replace(/^\d{8,}\s+/, '');
+        if (t && cur.extra.join(' ').length < 160) cur.extra.push(t);
+        continue;
+      }
+      if (/[\d,]+\.\d{2}\s*$/.test(l)) skipped++;
+    }
+    close();
+
+    meta.snapshots = snapshots;
+    meta.sections = seenSections;
+    /* El saldo nuevo de la Visa también es un saldo real de deuda. */
+    if (meta.newBalance != null && seenSections.visa_macu) {
+      snapshots.push({ debtId: 'visa_macu', balance: meta.newBalance, apr: meta.apr || null });
+    }
+    meta.accountGuess = rows.length ? rows[0].account : detectAccount(all);
+    return { rows: rows, skipped: skipped, source: 'macu', meta: meta };
+  }
+
+  function clean(s) {
+    return String(s)
+      .replace(/\.{2,}/g, ' ')
+      .replace(/\bTYPE:\s*\d+\b/gi, '')             /* TYPE: 0000579879 no dice nada */
+      .replace(/\bEntry Class Code:.*$/i, '')
+      .replace(/\bXXXXXXXXXX\b/g, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim()
+      .slice(0, 160) || '(sin descripción)';
+  }
+
+  /* Fecha MM/DD dentro del periodo del estado, respetando el cambio de año. */
+  function macuDate(mmdd, meta) {
+    var p = mmdd.split('/'), mo = Number(p[0]), da = Number(p[1]);
+    if (!mo || !da) return null;
+    var y = meta.year || new Date().getFullYear();
+    if (meta.period && meta.crossesYear) {
+      var moIni = Number(meta.period[0].slice(5, 7));
+      y = mo >= moIni ? Number(meta.period[0].slice(0, 4)) : Number(meta.period[1].slice(0, 4));
+    }
+    return normDate(mo + '/' + da + '/' + y);
+  }
+
+  function macuMeta(all) {
+    var out = { year: null, period: null, crossesYear: false, endMonth: null,
+                newBalance: null, accountGuess: null, aprBySection: {}, member: null };
+    var per = /STATEMENT\s+DATE:\s*(\d{1,2}\/\d{1,2}\/\d{2,4})\s*[-–]\s*(\d{1,2}\/\d{1,2}\/\d{2,4})/i.exec(all)
+           || /Statement\s+Closing\s+Date\s+(\d{1,2}\/\d{1,2}\/\d{2,4})/i.exec(all);
+    if (per && per[2]) {
+      out.period = [normDate(per[1]), normDate(per[2])];
+      if (out.period[0] && out.period[1]) {
+        out.crossesYear = out.period[0].slice(0, 4) !== out.period[1].slice(0, 4);
+        out.endMonth = Number(out.period[1].slice(5, 7));
+        out.year = Number(out.period[1].slice(0, 4));
+      }
+    } else if (per) {
+      var d1 = normDate(per[1]);
+      if (d1) { out.period = [d1, d1]; out.year = Number(d1.slice(0, 4)); out.endMonth = Number(d1.slice(5, 7)); }
+    }
+    var nb = /New\s+Balance\s*\$?([\d,]+\.\d{2})/i.exec(all);
+    if (nb) out.newBalance = num(nb[1]);
+    var ap = /Annual\s+Percentage\s+Rate\s*([\d.]+)\s*%/i.exec(all);
+    if (ap) { out.apr = Number(ap[1]); }
+    var mem = /ACCOUNT\s+NUMBER:\s*X*(\d{4})/i.exec(all) || /MEMBER\s+NUMBER[^\n]*\n?\s*X*(\d{4})/i.exec(all);
+    if (mem) out.member = mem[1];
+    return out;
+  }
+
   /* ========================= PDF (texto ya extraído) =========================
      pdf.js devuelve el texto; aquí se reconstruyen las transacciones.
      Un renglón típico de estado de cuenta:
@@ -124,6 +302,11 @@
 
   function parseStatementText(text, hints) {
     hints = hints || {};
+    /* Si es un estado de MACU, se usa el lector que entiende sus secciones. */
+    if (MACU_MARK.test(String(text).slice(0, 4000))) {
+      var r = parseMACU(text);
+      if (r.rows.length) return r;
+    }
     var all = String(text).replace(/\r/g, '');
     var meta = readMeta(all);
     var year = hints.year || meta.year || new Date().getFullYear();
@@ -204,7 +387,7 @@
 
   function detectAccount(text) {
     var t = headerText(text);
-    if (/\b(6337|rewards\s*visa|visa\s*platinum)\b/i.test(t)) return 'macu_visa';
+    if (/\b(rewards\s*visa|visa\s*platinum|visa\s*credit\s*card)\b/i.test(t)) return 'macu_visa';
     if (/\b(apple\s*card|goldman\s*sachs|gs\s*bank)\b/i.test(t)) return 'apple_card';
     if (/\b(money\s*market|id\s*20)\b/i.test(t)) return 'macu_mm';
     if (/\b(checking|share\s*draft|id\s*50)\b/i.test(t)) return 'macu_checking';
@@ -213,7 +396,7 @@
   /* ¿Y de qué deuda, si es un estado de préstamo o tarjeta? */
   function detectDebt(text) {
     var t = headerText(text);
-    if (/\b(6337|rewards\s*visa|visa\s*platinum)\b/i.test(t)) return 'visa_macu';
+    if (/\b(rewards\s*visa|visa\s*platinum|visa\s*credit\s*card)\b/i.test(t)) return 'visa_macu';
     if (/\b(apple\s*card|goldman|gs\s*bank)\b/i.test(t)) return 'apple_card';
     if (/\b(signature\s*loan|personal\s*loan|loan\s*id\s*02|\bid\s*02\b)\b/i.test(t)) return 'loan_02';
     if (/\b(hyundai|santa\s*fe|auto\s*loan|loan\s*id\s*40|\bid\s*40\b)\b/i.test(t)) return 'auto_40';
@@ -234,7 +417,12 @@
 
     var inBatch = {};
     var items = parsed.rows.map(function (row, i) {
-      var cl = C.classify(row, { fileAccount: fileAccount, rules: rules });
+      /* Cada renglón trae su propia cuenta cuando el archivo tiene secciones. */
+      var rowAcc = row.account && CFG.accountById[row.account] ? row.account : fileAccount;
+      var cl = C.classify(row, { fileAccount: rowAcc, rules: rules });
+      /* El movimiento de la sección del préstamo o la tarjeta es el reflejo del
+         traspaso que ya está en la cuenta que pagó: contarlo sería pagar dos veces. */
+      if (row.mirror) { cl.internal = true; cl.reason = 'Interno: el pago ya está en la cuenta que lo hizo'; }
       var k = dupKey(row.date, row.amount, cl.merchantKey);
       var dupExisting = !!seen[k];
       var dupBatch = !!inBatch[k];
@@ -249,6 +437,7 @@
         sign: row.sign,
         subId: cl.subId,
         account: cl.account,
+        section: row.section || null,
         type: cl.type,
         confidence: cl.confidence,
         reason: cl.reason,
@@ -256,8 +445,9 @@
         refund: cl.refund,
         duplicate: dupExisting || dupBatch,
         dupReason: dupExisting ? 'ya está capturado' : dupBatch ? 'repetido dentro de este archivo' : '',
-        /* Se importa por defecto todo lo que no sea interno ni duplicado. */
-        include: !cl.internal && !dupExisting && !dupBatch
+        /* Entra marcado lo que no es interno ni duplicado Y se entendió bien.
+           Lo dudoso empieza desmarcado: es mejor que falte a que mienta. */
+        include: !cl.internal && !dupExisting && !dupBatch && !!cl.subId && cl.confidence >= 0.4
       };
     });
 
@@ -271,6 +461,8 @@
       fileAccount: fileAccount,
       debtGuess: ctx.debtGuess || null,
       newBalance: parsed.meta ? parsed.meta.newBalance : null,
+      snapshots: (parsed.meta && parsed.meta.snapshots) || [],
+      sections: (parsed.meta && parsed.meta.sections) || null,
       skipped: parsed.skipped || 0,
       source: parsed.source
     };
@@ -315,7 +507,7 @@
   var API = {
     parseCSV: parseCSV, parseStatementText: parseStatementText,
     detectAccount: detectAccount, detectDebt: detectDebt, readMeta: readMeta, headerText: headerText,
-    buildBatch: buildBatch, commit: commit, normDate: normDate, num: num
+    buildBatch: buildBatch, commit: commit, normDate: normDate, num: num, parseMACU: parseMACU
   };
   root.FinImport = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

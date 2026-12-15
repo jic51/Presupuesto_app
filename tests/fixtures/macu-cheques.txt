@@ -1,0 +1,81 @@
+Page 1 of 3
+STATEMENT OF ACCOUNT
+ACCOUNT NUMBER: XXXXXX0000
+STATEMENT DATE: 01/01/25 - 01/31/25
+801-325-6228 • 1-800-748-4302
+macu.com
+NOMBRE DE PRUEBA
+000 CALLE FALSA
+SANDY UT 84070
+ACCOUNT SUMMARY
+TOTAL SHARES
+01 PRIMARY SAVINGS ........................ $1.01 50 MYFREE CHECKING ....................... $500.00
+20 MONEY MARKET ........................... $0.07
+TOTAL LOANS
+02 SIGNATURE LOAN - FIXED ............... $9,659.18
+PRIMARY SAVINGS - ID 01
+POSTING TRANSACTION TRANSACTION NEW
+DATE DESCRIPTION AMOUNT BALANCE
+01/01 Previous Balance ................................................................................................. 1.01
+01/15 Deposit UTAHTAXRFD........................................................................... 400.00 401.01
+TYPE: UTAHTAXRFD CO: UTAHTAXRFD
+Entry Class Code: PPD
+01/16 Withdrawal Transfer S01 TO S20 0020 ...................................................... -400.00 1.01
+To NOMBRE DE PRUEBA XXXXXXXXXX Share 20
+Ending Balance ................................................................................................... 1.01
+Dividend Earned Year to Date .................................................................. 0.00
+MONEY MARKET - ID 20
+POSTING TRANSACTION TRANSACTION NEW
+DATE DESCRIPTION AMOUNT BALANCE
+01/01 Previous Balance ................................................................................................. 0.07
+Ending Balance ................................................................................................... 0.07
+MYFREE CHECKING - ID 50
+POSTING TRANSACTION TRANSACTION NEW
+DATE DESCRIPTION AMOUNT BALANCE
+01/01 Previous Balance ................................................................................................. 200.00
+01/06 Withdrawal SUN COAST/UNIQUE ............................................................. -139.06 60.94
+TYPE: DEBIT CO: SUN COAST/UNIQUE
+Entry Class Code: PPD
+01/08 Deposit Merit Medica-OSV...................................................................... 1,163.35 1,224.29
+TYPE: 0000000000 CO: Merit Medica-OSV
+Entry Class Code: PPD
+01/10 Withdrawal ROCKYMTN/PACIFIC .............................................................. -42.08 1,182.21
+TYPE: POWER BILL CO: ROCKYMTN/PACIFIC
+Entry Class Code: CCD
+01/10 Withdrawal Home Banking Transfer To Loan 02 ........................................... -340.82 841.39
+01/12 Withdrawal Debit Card .......................................................................... -3.21 838.18
+01/13 24000000000000000000000 GOOGLE *Google One 855-000-0000 CA
+01/13 Withdrawal CREDIT FIRST NA ................................................................. -302.36 535.82
+TYPE: CFNA PYMT CO: CREDIT FIRST NA
+NAME: NOMBRE DE PRUEBA
+Entry Class Code: WEB
+01/14 Withdrawal POS #500000000000 WINCO FOODS # 73 7020 S Midvale UT ............... -39.41 496.41
+01/18 Deposit by Check ................................................................................ 66.50 562.91
+01/28 Deposit Home Banking .......................................................................... 100.00 662.91
+MACU: Payment from ZELLE PERSONA EJEMPLO to
+NOMBRE DE PRUEBA.
+01/28 Withdrawal Transfer S50 TO S20 0020 ...................................................... -162.91 500.00
+To NOMBRE DE PRUEBA XXXXXXXXXX Share 20
+Ending Balance ................................................................................................... 500.00
+Dividend Earned Year to Date .................................................................. 0.00
+ATM Withdrawals and Other Charges
+DATE AMOUNT DESCRIPTION DATE AMOUNT DESCRIPTION
+01/12/25 3.21 Withdrawal Debit Card
+Withdrawals and Other Charges
+DATE AMOUNT DESCRIPTION DATE AMOUNT DESCRIPTION
+01/06/25 139.06 Withdrawal ACH 01/13/25 302.36 Withdrawal ACH
+Page 2 of 3
+STATEMENT OF ACCOUNT
+ACCOUNT NUMBER: XXXXXX0000
+STATEMENT DATE: 01/01/25 - 01/31/25
+SIGNATURE LOAN - FIXED - ID 02
+***Annual Percentage Rate 13.490%*** Periodic Rate (Daily) .036958%
+POSTING TRANSACTION TRANSACTION NEW
+DATE DESCRIPTION AMOUNT BALANCE
+Previous Principal Balance...................................................................................... 10,000.00
+01/10 Payment Home Banking Transfer From Share 50 ...................................... -340.82 9,659.18
+-194.45 Principal 146.37 Interest
+01/31 Ending Principal Balance........................................................................................ 9,659.18
+Payment Due: $340.82
+Due Date: March 24, 2025
+STATEMENT LEGEND IN CASE OF ERRORS OR QUESTIONS ABOUT YOUR BILL

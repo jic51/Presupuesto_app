@@ -81,3 +81,29 @@ la nube es un **respaldo**, no la fuente de la verdad. Por eso:
   viendo no es un cambio de datos.
 - Las reglas de seguridad van en el diálogo, no en un enlace: sin
   `request.auth.uid == uid` la base quedaría abierta.
+
+
+## Tercera ronda: contra los estados de cuenta reales
+
+El lector anterior se probó contra estados que yo mismo armé imitando el formato.
+Con cinco PDF reales de MACU (dic-2024, ene-2025, feb-2025, y dos de la Visa)
+quedó claro que el formato verdadero es otro:
+
+| # | Lo que fallaba | Corrección |
+|---|---|---|
+| 33 | Un PDF de MACU **no es una cuenta**: trae `PRIMARY SAVINGS - ID 01`, `MONEY MARKET - ID 20`, `MYFREE CHECKING - ID 50` y `SIGNATURE LOAN - ID 02` en ssecciones dentro del mismo archivo. El lector asumía una sola cuenta por archivo. | `parseMACU` sigue las secciones y cada movimiento sale con **su** cuenta. |
+| 34 | El nombre del comercio **casi nunca está en el renglón del monto**. `Withdrawal Debit Card -3.21` no dice nada; el comercio viene en la línea siguiente (`GOOGLE *Google One`), igual que `TYPE: POWER BILL CO: ROCKYMTN/PACIFIC`. | Las líneas de continuación se pegan a la descripción antes de clasificar, y se tira la basura (`Entry Class Code`, números de referencia). |
+| 35 | Las tablas de resumen del final (`Withdrawals and Other Charges`) repiten cada cargo con fecha y monto: se habrían contado dos veces. | Marcadores de fin de sección. |
+| 36 | MACU mueve el sueldo entre cuentas propias todo el tiempo (`Transfer S50 TO S20`). Como las dos cuentas están en el mismo estado, importarlo inventaba un gasto y un ingreso que nunca existieron. | Traspaso entre cuentas propias = **interno**, en los dos sentidos. Lo ahorrado se ve en el saldo, no como movimiento. |
+| 37 | El pago del préstamo aparece en la cuenta que pagó **y** en la sección del préstamo. | El de la sección del préstamo se marca interno: el pago se cuenta una vez. |
+| 38 | El encabezado de tabla de MACU dice `DATE DESCRIPTION AMOUNT BALANCE`, que se parecía a un encabezado de CSV: los tres estados de cheques se iban por el lector de CSV y fallaban **en silencio**. | El formato del archivo manda; el CSV solo si de verdad viene separado por comas. |
+| 39 | La sección del préstamo trae `***Annual Percentage Rate 13.490%***` y `Ending Principal Balance`: la app usaba un APR supuesto. | Se leen y se guardan como tasa y saldo reales de esa deuda. |
+| 40 | Un depósito que no se entiende (p. ej. el desembolso de $10,000 de un préstamo) entraba como ingreso. | Lo que no llega a 0.4 de confianza **empieza desmarcado**: mejor que falte a que mienta. |
+| 41 | `1.1` se llamaba "Cheque de nómina OX Glass LLC", pero los estados de 2024–2025 son de **Merit Medical**. | La categoría es genérica; el patrón va en el comercio. Y se agregaron `10.6 Pago Credit First (CFNA)` y `8.6 Educación` porque aparecen en tus movimientos reales. |
+| 42 | `DoorDash` estaba como comida a domicilio; en tus estados es **ingreso** (trabajas con la app). | Las reglas miran el signo: DoorDash que entra es ingreso, DoorDash que sale es comida. |
+
+### Sobre tus PDF
+
+No están en el repositorio y no van a estarlo: traen tu nombre, tu dirección y
+cada movimiento. Las pruebas de `tests/fixtures/` son **textos inventados** que
+copian renglón por renglón la forma del estado, sin un solo dato tuyo.

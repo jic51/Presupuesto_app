@@ -676,7 +676,7 @@
             ? 'Pagaste ' + money(act.payments) + ' y cargaste ' + money(act.purchases) + ': tu deuda SUBIÓ ' + money(act.purchases - act.payments) + ' este mes.'
             : 'Cubierto por tus pagos de ' + money(act.payments) + '.' });
       }
-      if (CFG.debtById[d.id].needsInput && debtBalanceAt(state, d.id, mKey) === null) {
+      if (!esHistorico && CFG.debtById[d.id].needsInput && debtBalanceAt(state, d.id, mKey) === null) {
         out.push({ level: 'warn', title: 'Falta el saldo de ' + d.name,
           text: CFG.debtById[d.id].note });
       }

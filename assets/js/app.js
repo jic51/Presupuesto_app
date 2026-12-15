@@ -437,9 +437,13 @@
   function showBatch(text, name) {
     var parsed;
     try {
-      /* Un CSV tiene encabezado con columnas; un estado de cuenta en PDF, no. */
-      var pareceCSV = /\.csv$/i.test(name) || /(date|fecha)[^\n]{0,60}(amount|monto|debit|credit)/i.test(text.slice(0, 2000));
-      if (pareceCSV) {
+      /* Un PDF de MACU trae "DATE DESCRIPTION AMOUNT" en su encabezado de tabla,
+         que se parece a un encabezado de CSV. Por eso manda el formato, no el
+         texto suelto: primero el estado de cuenta, el CSV solo si de verdad
+         viene separado por comas. */
+      var esEstado = /(STATEMENT OF ACCOUNT|VISA CREDIT CARD|MOUNTAIN AMERICA|STATEMENT PERIOD)/i.test(text.slice(0, 3000));
+      var esCSV = /\.csv$/i.test(name) || (!esEstado && /[,;\t][^\n]*[,;\t]/.test(text.slice(0, 600)));
+      if (esCSV) {
         parsed = IMP.parseCSV(text);
         parsed.meta = Object.assign({}, IMP.readMeta(text), parsed.meta || {});
       } else {
@@ -490,25 +494,33 @@
   }
 
   function commitBatch() {
-    var guardaSaldo = document.getElementById('impSaveBal');
     var res = IMP.commit(state, impBatch, { note: 'Importado de ' + (impBatch.stats.fileName || 'estado de cuenta') });
 
-    if (guardaSaldo && guardaSaldo.checked && impBatch.stats.debtGuess && impBatch.stats.newBalance != null) {
-      var meses = Object.keys(impBatch.stats.months).sort();
-      var mo = meses[meses.length - 1] || E.monthKey(E.todayISO());
+    /* Saldos y tasas reales del estado: sustituyen a los números supuestos. */
+    var meses = Object.keys(impBatch.stats.months).sort();
+    var mo = meses[meses.length - 1] || E.monthKey(E.todayISO());
+    var snaps = impBatch.__snaps || [];
+    var guardados = 0;
+    Array.prototype.forEach.call(document.querySelectorAll('#dlgImpBody .impSaveBal'), function (chk) {
+      if (!chk.checked) return;
+      var x = snaps[Number(chk.dataset.snap)];
+      if (!x) return;
       state.debtSnapshots = (state.debtSnapshots || []).filter(function (s) {
-        return !(s.debtId === impBatch.stats.debtGuess && s.month === mo);
+        return !(s.debtId === x.debtId && s.month === mo);
       });
-      state.debtSnapshots.push({
-        debtId: impBatch.stats.debtGuess, month: mo,
-        balance: E.r2(impBatch.stats.newBalance), at: new Date().toISOString()
-      });
-    }
+      state.debtSnapshots.push({ debtId: x.debtId, month: mo, balance: E.r2(x.balance), at: new Date().toISOString() });
+      if (x.apr) {
+        state.debtOverrides[x.debtId] = Object.assign({}, state.debtOverrides[x.debtId], { apr: x.apr });
+      }
+      guardados++;
+    });
     document.getElementById('dlgImport').close();
     impBatch = null;
     MONTHS = browsableMonths();
     active = pickActiveMonth(); persist(); render();
-    toast(res.added + ' movimientos importados' + (res.learned ? ' · aprendí ' + res.learned + ' comercio(s)' : '') + '.', 7000);
+    toast(res.added + ' movimientos importados' +
+          (guardados ? ' · ' + guardados + ' saldo(s) real(es) guardado(s)' : '') +
+          (res.learned ? ' · aprendí ' + res.learned + ' comercio(s)' : '') + '.', 7000);
     if (impQueue.length) setTimeout(nextBankFile, 400);
   }
 
