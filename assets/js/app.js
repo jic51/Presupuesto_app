@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   var CFG = root.FinConfig, E = root.FinEngine, S = root.FinStore, U = root.FinUI, P = root.FinUIPlan;
-  var IMP = root.FinImport, UIM = root.FinUIImport, CLS = root.FinClassify, PDF = root.FinPDF;
+  var IMP = root.FinImport, UIM = root.FinUIImport, CLS = root.FinClassify, PDF = root.FinPDF, SY = root.FinSync;
   var M = E.money, esc = U.esc;
 
   var state = S.load();
@@ -35,8 +35,11 @@
   /* ---------------- persistencia ---------------- */
   function persist() {
     state.settings.activeMonth = active;
+    state.settings.updatedAt = new Date().toISOString();
     var r = S.save(state);
     if (!r.ok) toast('No se pudo guardar: ' + r.error + ' — exporta tu respaldo ya.', 9000);
+    /* La nube es un extra: si no está configurada o falla, aquí no pasa nada. */
+    if (SY && SY.currentUser && SY.currentUser()) SY.pushSoon(state);
   }
 
   /* ---------------- recálculos cacheados ---------------- */
@@ -240,6 +243,21 @@
     if (t.id === 'btnTheme') { toggleTheme(); return; }
     if (t.id === 'btnWipe') { wipe(); return; }
     if (t.id === 'btnHelp') { document.getElementById('dlgHelp').showModal(); return; }
+    if (t.id === 'btnSync') { openSync(); return; }
+    if (t.id === 'dlgSyncClose') { document.getElementById('dlgSync').close(); return; }
+    if (t.id === 'syncSave') {
+      try { SY.setConfig(SY.parseConfig(document.getElementById('syncCfg').value)); paintSync('Configuración guardada.'); }
+      catch (e) { toast(e.message, 9000); }
+      return;
+    }
+    if (t.id === 'syncForget') {
+      if (!confirm('Esto solo olvida la configuración de Firebase en este dispositivo. Tus movimientos no se tocan. ¿Seguir?')) return;
+      SY.setConfig(null); paintSync('Configuración olvidada.'); return;
+    }
+    if (t.id === 'syncIn')   { SY.signIn().then(function () { paintSync(''); syncOnLogin(); }).catch(syncErr); return; }
+    if (t.id === 'syncOut')  { SY.signOut().then(function () { paintSync('Sesión cerrada. Tus datos siguen aquí.'); }); return; }
+    if (t.id === 'syncUp')   { syncUp(); return; }
+    if (t.id === 'syncDown') { syncDown(); return; }
     if (t.id === 'dlgImpCancel') {
       document.getElementById('dlgImport').close(); impBatch = null;
       if (impQueue.length && confirm('¿Cancelar también los ' + impQueue.length + ' archivo(s) que faltan?')) impQueue = [];
@@ -492,6 +510,121 @@
     active = pickActiveMonth(); persist(); render();
     toast(res.added + ' movimientos importados' + (res.learned ? ' · aprendí ' + res.learned + ' comercio(s)' : '') + '.', 7000);
     if (impQueue.length) setTimeout(nextBankFile, 400);
+  }
+
+
+  /* ======================= COPIA EN LA NUBE ======================= */
+  /* Firebase es opcional y perezoso: si no lo activas, su SDK ni se descarga.
+     La app nunca depende de la nube para funcionar. */
+  var REGLAS = [
+    'rules_version = "2";',
+    'service cloud.firestore {',
+    '  match /databases/{database}/documents {',
+    '    match /usuarios/{uid}/{documento=**} {',
+    '      allow read, write: if request.auth != null && request.auth.uid == uid;',
+    '    }',
+    '  }',
+    '}'
+  ].join('\n');
+
+  function syncPanel() {
+    var cfg = SY.getConfig(), u = SY.currentUser(), last = SY.lastPushed();
+    var h = '';
+
+    if (!cfg) {
+      h += '<p class="sm">Tus datos viven en este navegador. Si lo limpias o cambias de teléfono, ' +
+           'solo el respaldo <b>.json</b> los recupera. La copia en la nube hace eso solo, con tu propia ' +
+           'cuenta de Firebase (plan gratuito: te sobra muchísimo para esto).</p>' +
+           '<ol class="sm" style="padding-left:1.1rem;display:grid;gap:.45rem;margin:.8rem 0">' +
+           '<li>Entra a <b>console.firebase.google.com</b> y crea un proyecto (sin Analytics).</li>' +
+           '<li>Dentro, <b>Compilación → Authentication → Comenzar → Google → Habilitar</b>.</li>' +
+           '<li><b>Compilación → Firestore Database → Crear base de datos</b> (modo producción).</li>' +
+           '<li>En <b>Reglas</b>, pega esto y publica:<pre class="code">' + esc(REGLAS) + '</pre>' +
+           'Con esto <i>solo tú</i> puedes leer y escribir tus datos.</li>' +
+           '<li>En <b>⚙ Configuración del proyecto → Tus apps → Web (&lt;/&gt;)</b>, registra la app y ' +
+           'copia el bloque <code>firebaseConfig</code>. Pégalo aquí:</li>' +
+           '</ol>' +
+           '<textarea id="syncCfg" rows="7" placeholder="const firebaseConfig = { apiKey: ... };"></textarea>' +
+           '<div class="df" style="padding:.6rem 0 0;border:0"><button class="btn btn-pri" id="syncSave">Guardar configuración</button></div>' +
+           '<p class="sm mut">Esa configuración no es una contraseña: identifica tu proyecto. Quien protege ' +
+           'tus datos son las reglas del paso 4.</p>';
+      return h;
+    }
+
+    h += '<p class="sm">Proyecto <b>' + esc(cfg.projectId) + '</b>.</p>';
+    if (!u) {
+      h += '<p class="sm">Entra con la misma cuenta de Google en cada dispositivo: eso es lo que une tus copias.</p>' +
+           '<div class="df" style="padding:.6rem 0 0;border:0">' +
+           '<button class="btn btn-pri" id="syncIn">Entrar con Google</button>' +
+           '<button class="btn btn-danger btn-sm" id="syncForget">Olvidar configuración</button></div>';
+      return h;
+    }
+
+    h += '<p class="sm">Sesión de <b>' + esc(u.email || u.uid) + '</b>. ' +
+         (last ? 'Última subida: ' + esc(new Date(last.at).toLocaleString('es-MX')) + ' · ' + last.count + ' movimientos.'
+               : 'Todavía no has subido nada.') + '</p>' +
+         '<div id="syncMsg" class="note info sm" style="margin:.6rem 0"><span class="ic">i</span><span>' +
+         'Cada cambio se sube solo unos segundos después. Aquí puedes forzarlo o traer lo de la nube.</span></div>' +
+         '<div class="df" style="padding:.6rem 0 0;border:0;flex-wrap:wrap">' +
+         '<button class="btn btn-pri" id="syncUp">Subir ahora</button>' +
+         '<button class="btn" id="syncDown">Traer de la nube</button>' +
+         '<button class="btn btn-sm" id="syncOut">Cerrar sesión</button></div>';
+    return h;
+  }
+
+  function paintSync(msg) {
+    document.getElementById('dlgSyncBody').innerHTML = syncPanel();
+    if (msg) document.getElementById('dlgSyncState').textContent = msg;
+  }
+  function syncErr(e) {
+    var m = (e && e.message) || String(e);
+    if (/auth\/popup-blocked/.test(m)) m = 'El navegador bloqueó la ventana de Google. Permite las ventanas emergentes de este sitio.';
+    if (/auth\/unauthorized-domain/.test(m)) m = 'Agrega este dominio en Firebase → Authentication → Settings → Dominios autorizados.';
+    toast('Nube: ' + m, 10000);
+  }
+
+  function openSync() {
+    paintSync('');
+    document.getElementById('dlgSync').showModal();
+    if (SY.getConfig()) {
+      SY.init().then(function () { paintSync(''); }).catch(function () {});
+    }
+  }
+
+  /* Trae la copia de la nube: solo reemplaza lo local si tú lo confirmas. */
+  function syncDown() {
+    SY.fetchRemote().then(function (r) {
+      if (!r || !r.state) { toast('La nube está vacía todavía.'); return; }
+      var d = SY.decide(SY.metaOf(state, (state.settings || {}).updatedAt), r);
+      var txt = d.why + '\n\nBajar REEMPLAZA lo que hay en este dispositivo (' +
+                state.transactions.length + ' movimientos) por los ' + r.count + ' de la nube. ¿Continuar?';
+      if (!confirm(txt)) return;
+      var next = S.importJSON(JSON.stringify(r.state));
+      state = next; MONTHS = browsableMonths(); active = pickActiveMonth(); persist(); render();
+      paintSync('');
+      toast('Bajados ' + state.transactions.length + ' movimientos de la nube.', 6000);
+    }).catch(syncErr);
+  }
+
+  function syncUp() {
+    SY.push(state).then(function (m) { paintSync(''); toast('Subidos ' + m.count + ' movimientos a tu nube.', 5000); })
+                  .catch(syncErr);
+  }
+
+  /* Al entrar: si la nube tiene algo y aquí no, se baja sin preguntar;
+     en cualquier otro caso manda la copia más reciente, y si hay duda, pregunta. */
+  function syncOnLogin() {
+    SY.fetchRemote().then(function (r) {
+      var d = SY.decide(SY.metaOf(state), r);
+      if (d.action === 'push') return syncUp();
+      if (d.action === 'pull' && !state.transactions.length) {
+        var next = S.importJSON(JSON.stringify(r.state));
+        state = next; MONTHS = browsableMonths(); active = pickActiveMonth(); persist(); render();
+        paintSync(''); toast('Traídos ' + state.transactions.length + ' movimientos de tu nube.', 6000);
+        return;
+      }
+      paintSync(d.why);
+    }).catch(syncErr);
   }
 
   function wipe() {

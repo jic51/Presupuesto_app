@@ -135,7 +135,29 @@ El plan arranca en **Dic 2026**, pero si importas estados de 2025 y 2026 la app 
 el selector de meses hacia atrás hasta tu movimiento más antiguo. Esos meses se marcan
 **histórico**: ves en qué se fue el dinero, sin metas ni regaños sobre algo que ya pasó.
 
-## 7. Privacidad
+## 7. Copia en la nube (opcional)
 
-Todo es local. No hay backend, ni analítica, ni peticiones de red: el HTML solo carga sus
-propios archivos. Si publicas este repositorio, se publica el **código**, nunca tus datos.
+Botón **Nube**. Usa *tu* proyecto de Firebase en el plan gratuito: la app no tiene
+servidor propio ni cuenta de nadie más.
+
+- El diálogo trae los 5 pasos para crear el proyecto, **incluidas las reglas de
+  seguridad** que hay que publicar: `allow read, write: if request.auth.uid == uid`.
+  Sin esas reglas cualquiera podría leer la base; con ellas, solo tu cuenta.
+- Entras con Google en cada dispositivo y esa cuenta es lo que une tus copias.
+- Cada cambio se sube solo unos segundos después, y solo si **de verdad cambió algo**
+  (se compara una huella del contenido; cambiar de mes en pantalla no cuenta).
+- **Nunca se pisa lo más nuevo con lo más viejo.** Si la copia de la nube es más
+  reciente pero tiene *menos* movimientos, la app se detiene y te pregunta.
+- El SDK de Firebase (708 KB) está en `assets/vendor/` y **solo se descarga si
+  activas esto**. Si no lo activas, la app no hace ni una petición de red.
+- La configuración web de Firebase no es una contraseña: identifica el proyecto.
+  Lo que protege los datos son las reglas.
+
+Esto **no sustituye** al respaldo `.json`: una cuenta se puede perder igual que un
+navegador. Lo ideal son los dos.
+
+## 8. Privacidad
+
+Todo es local salvo que tú actives la nube, y entonces va a **tu** proyecto de Firebase,
+no a un servidor de este repositorio. No hay analítica. El HTML solo carga sus propios
+archivos. Si publicas este repositorio, se publica el **código**, nunca tus datos.

@@ -64,3 +64,20 @@ subir un estado costaba más trabajo que capturar a mano. Se reemplazó por
 | 30 | En el teléfono la tabla de revisión obligaba a arrastrar de lado para llegar a la categoría. | Cada movimiento se vuelve una ficha en pantallas ≤700 px. |
 | 31 | El ámbar `#7a4e00` quedaba casi negro sobre fondo oscuro. | `--warning-text` por tema (contraste 8.7:1 o mejor en oscuro, 7.2:1 en claro). |
 | 32 | Los diálogos se pegaban al borde izquierdo. | `margin: auto`. |
+
+## Copia en la nube
+
+No es un error corregido sino una pieza nueva, pero la decisión de diseño importa:
+la nube es un **respaldo**, no la fuente de la verdad. Por eso:
+
+- El SDK de Firebase (708 KB) vive en `assets/vendor/` y **no se descarga** si no
+  activas la función: al abrir la app no sale ni una petición de red (verificado
+  en Chromium interceptando el tráfico).
+- `decide(local, remoto)` es una función pura y probada: nunca sobrescribe lo más
+  nuevo con lo más viejo, y **se detiene a preguntar** si la copia remota es más
+  reciente pero tiene menos movimientos — el caso en el que sincronizar a ciegas
+  borraría trabajo.
+- Una huella del contenido evita escrituras inútiles: cambiar el mes que estás
+  viendo no es un cambio de datos.
+- Las reglas de seguridad van en el diálogo, no en un enlace: sin
+  `request.auth.uid == uid` la base quedaría abierta.

@@ -21,6 +21,7 @@
         paydayWeekday: 4,          // jueves
         planBasis: 'worst',        // 'worst' = presupuestar el techo de gasto
         activeMonth: CFG.PLAN.startMonth,
+        updatedAt: null,
         owner: ''
       },
       transactions: [],
