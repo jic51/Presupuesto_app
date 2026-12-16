@@ -118,18 +118,34 @@
     var am = state.__amort;
     var idx = Math.max(0, E.monthDiff(CFG.PLAN.startMonth, mKey));
 
+    var hogar = E.householdDebt(state, mKey);
+
     /* Tarjetas de saldo real editable */
     var cards = CFG.DEBTS.map(function (d) {
       var bal = E.debtBalanceAt(state, d.id, mKey);
       var ap = E.apr(state, d.id);
       var unknown = bal === null;
       var payoff = am.payoff[d.id];
-      return '<div class="tile ' + (unknown ? 'alarm' : '') + '">' +
-        '<div class="lab">' + esc(d.name) + '</div>' +
+      var hr = hogar.rows.filter(function (x) { return x.id === d.id; })[0] || {};
+      /* Barra de cupo: lo que de verdad te mira el buró. Arriba del 30% es
+         amarillo, pasado el cupo es rojo aunque pagues puntual. */
+      var cupo = '';
+      if (hr.limit) {
+        var pct = Math.min(100, Math.max(0, hr.used || 0));
+        var cls = hr.overLimit ? 'o' : (hr.used >= 30 ? 'w' : 'g');
+        cupo = '<div class="bar" title="' + attr((hr.used || 0) + '% del cupo usado') + '"><i class="' + cls +
+               '" style="width:' + pct.toFixed(1) + '%"></i></div>' +
+               '<div class="xs mut">' + (hr.used || 0) + '% de un cupo de ' + M(hr.limit) +
+               (hr.overLimit ? ' — <b class="neg">el saldo no cabe en el cupo</b>' : ' · te queda ' + M(hr.free)) + '</div>';
+      }
+      return '<div class="tile ' + (unknown || hr.overLimit ? 'alarm' : '') + '">' +
+        '<div class="lab">' + esc(d.name) + ' <span class="xs mut">(' + esc(hr.ownerName || 'Yo') + ')</span></div>' +
         '<div class="val">' + (unknown ? 'falta el saldo' : M(bal.balance)) + '</div>' +
+        cupo +
         '<div class="hint">' + (ap == null ? 'APR sin capturar' : ap.toFixed(2) + '% APR') +
           ' · mínimo ' + M(E.minPay(state, d.id)) +
           (bal && bal.isSnapshot ? ' · saldo real de ' + esc(E.monthLabel(bal.from)) : ' · saldo de arranque') +
+          (hr.change ? '<br>' + (hr.change > 0 ? '<b class="neg">subió ' + M(hr.change) : '<b class="pos">bajó ' + M(-hr.change)) + ' contra el mes pasado</b>' : '') +
           (payoff ? '<br><b class="pos">se liquida en ' + esc(E.monthLabel(payoff)) + '</b>' : '') + '</div>' +
         '<div style="margin-top:.5rem"><button class="btn btn-sm" data-debt="' + attr(d.id) + '">Capturar saldo real</button></div>' +
         (d.needsInput && unknown ? '<div class="xs mut" style="margin-top:.4rem">' + esc(d.note) + '</div>' : '') +
@@ -152,8 +168,24 @@
         '<td class="num pos">' + M(r.savings) + '</td></tr>';
     }).join('');
 
+    /* Resumen del hogar: la deuda es una sola aunque esté en dos nombres. */
+    var porDueno = Object.keys(CFG.OWNERS).filter(function (k) { return hogar.byOwner[k] > 0; })
+      .map(function (k) { return esc(CFG.OWNERS[k]) + ': <b>' + M(hogar.byOwner[k]) + '</b>'; }).join(' · ');
+
     var sim = state.__whatIf;
-    return '<div class="card"><h2>Saldos reales <span class="mut sm">la proyección arranca del último saldo que captures</span></h2>' +
+    return '<div class="card"><h2>Deuda del hogar' +
+      '<span class="mut sm">' + (hogar.change == null ? 'aún no hay mes anterior para comparar'
+        : hogar.change > 0.01 ? 'subió ' + M(hogar.change) + ' este mes'
+        : hogar.change < -0.01 ? 'bajó ' + M(-hogar.change) + ' este mes' : 'igual que el mes pasado') + '</span></h2>' +
+      '<div class="val" style="font-size:1.8rem">' + M(hogar.total) + '</div>' +
+      '<p class="sm">' + (porDueno || 'Sin saldos capturados') +
+      (hogar.unknown ? ' · <span class="mut">' + hogar.unknown + ' sin saldo capturado</span>' : '') + '</p>' +
+      '<p class="sm mut">Tú y tu esposa tienen cuentas y tarjetas separadas, pero esto se paga del mismo bolsillo: ' +
+      'pasar una compra de tu Visa a la tarjeta de ella no baja este número, solo lo cambia de columna. ' +
+      'Lo único que lo baja es pagar más de lo que cargas.</p>' +
+      '</div>' +
+
+      '<div class="card"><h2>Saldos reales <span class="mut sm">la proyección arranca del último saldo que captures</span></h2>' +
       '<div class="tiles" style="margin:0">' + cards + '</div></div>' +
 
       '<div class="card"><h2>Extinción de la deuda — método avalancha' +
@@ -240,12 +272,60 @@
       '<div class="tscroll"><table><thead><tr><th>Fondo</th><th class="num">Aporte/mes</th><th class="num">Acumulado</th><th class="num">Gastado</th><th class="num">Disponible</th></tr></thead>' +
       '<tbody>' + fundRows + '</tbody></table></div></div>' +
 
+      fuelPanel(state) +
+
       '<div class="card"><h2>Topes del plan <span class="mut sm">se guardan para todos los meses · las semanales se multiplican por las semanas de cada mes</span></h2>' +
       '<div class="tscroll" style="max-height:560px;overflow-y:auto"><table><thead><tr><th>Sub-ítem</th><th class="num">Mínimo</th><th class="num">Máximo</th><th></th></tr></thead>' +
       '<tbody>' + capRows.join('') + '</tbody></table></div>' +
       '<div style="margin-top:.7rem;display:flex;gap:.5rem;flex-wrap:wrap">' +
       '<button class="btn" id="capReset">Volver a los topes sugeridos</button>' +
       '<span class="sm mut">Cambia un número y se guarda al salir del campo.</span></div></div>';
+  }
+
+  /* ---------------------------------------------------------------
+     GASOLINA: precio por galón
+     Siempre cargan en Sam's porque les sale más barato. Esto lo comprueba
+     con números: cuánto pagaron por galón cada vez, y si el precio subió.
+     La app NO pide el precio: lo calcula del monto entre los galones, que
+     es el único par de datos que sí viene en el recibo.
+     --------------------------------------------------------------- */
+  function fuelPanel(state) {
+    var f = E.fuelReport(state);
+    if (!f.months.length) {
+      return '<div class="card"><h2>Gasolina — precio por galón</h2>' +
+        '<div class="empty">Cuando registres una carga en <b>5.1 Gasolina</b> y escribas los galones del recibo, ' +
+        'aquí verás a cómo te salió el galón cada vez y si el precio subió.</div></div>';
+    }
+    var ult = f.fills.slice(-12).reverse();
+    var filas = ult.map(function (x) {
+      var cls = f.minPpg != null && x.ppg === f.minPpg ? 'pos' : (f.maxPpg != null && x.ppg === f.maxPpg ? 'neg' : '');
+      return '<tr><td class="b">' + esc(x.date) + '<br><span class="xs mut">' + esc(x.merchant || '') + '</span></td>' +
+        '<td class="num">' + M(x.amount) + '</td><td class="num">' + x.gallons.toFixed(3) + '</td>' +
+        '<td class="num b ' + cls + '">$' + x.ppg.toFixed(3) + '</td></tr>';
+    }).join('');
+    var meses = f.months.slice(-12).reverse().map(function (m) {
+      return '<tr><td class="b">' + esc(E.monthLabel(m.month)) + '</td><td class="num">' + M(m.spent) + '</td>' +
+        '<td class="num">' + (m.gallons > 0 ? m.gallons.toFixed(3) : '—') + '</td>' +
+        '<td class="num">' + (m.ppg != null ? '$' + m.ppg.toFixed(3) : '—') + '</td>' +
+        '<td class="num mut">' + m.fills + '</td></tr>';
+    }).join('');
+    return '<div class="card"><h2>Gasolina — precio por galón' +
+      '<span class="mut sm">' + (f.avgPpg != null ? 'promedio ponderado $' + f.avgPpg.toFixed(3) + '/galón' : 'faltan los galones') + '</span></h2>' +
+      '<div class="tiles" style="margin:0 0 .7rem">' +
+        '<div class="tile"><div class="lab">Lo más barato</div><div class="val pos">' + (f.minPpg != null ? '$' + f.minPpg.toFixed(3) : '—') + '</div><div class="hint">por galón</div></div>' +
+        '<div class="tile"><div class="lab">Lo más caro</div><div class="val neg">' + (f.maxPpg != null ? '$' + f.maxPpg.toFixed(3) : '—') + '</div><div class="hint">por galón</div></div>' +
+        '<div class="tile"><div class="lab">Última carga</div><div class="val">' + (f.lastPpg != null ? '$' + f.lastPpg.toFixed(3) : '—') + '</div><div class="hint">' +
+          (f.lastPpg != null && f.avgPpg != null
+            ? (f.lastPpg > f.avgPpg ? 'arriba de tu promedio' : 'abajo de tu promedio') : 'por galón') + '</div></div>' +
+        '<div class="tile"><div class="lab">Galones registrados</div><div class="val">' + f.gallons.toFixed(1) + '</div><div class="hint">' +
+          M(f.totalSpent) + ' en total' + (f.withoutGallons ? ' · ' + f.withoutGallons + ' carga(s) sin galones' : '') + '</div></div>' +
+      '</div>' +
+      (f.withoutGallons ? '<div class="hint-box">Hay ' + f.withoutGallons + ' carga(s) sin galones anotados. Sin ese dato no se puede saber el precio: anótalo del recibo al registrar.</div>' : '') +
+      '<div class="tscroll"><table><thead><tr><th>Mes</th><th class="num">Gasto</th><th class="num">Galones</th><th class="num">$/galón</th><th class="num">Cargas</th></tr></thead>' +
+      '<tbody>' + meses + '</tbody></table></div>' +
+      '<h3 class="sm mut" style="margin:.9rem 0 .3rem">Carga por carga (últimas 12)</h3>' +
+      '<div class="tscroll"><table><thead><tr><th>Fecha</th><th class="num">Monto</th><th class="num">Galones</th><th class="num">$/galón</th></tr></thead>' +
+      '<tbody>' + filas + '</tbody></table></div></div>';
   }
 
   /* ===================== PESTAÑA HISTÓRICO ===================== */

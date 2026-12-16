@@ -107,3 +107,33 @@ quedó claro que el formato verdadero es otro:
 No están en el repositorio y no van a estarlo: traen tu nombre, tu dirección y
 cada movimiento. Las pruebas de `tests/fixtures/` son **textos inventados** que
 copian renglón por renglón la forma del estado, sin un solo dato tuyo.
+
+
+## Cuarta ronda: la casa es una sola (dos cuentas, dos tarjetas, un bolsillo)
+
+Con lo que me contaste del hogar —cuenta tuya, cuenta de ella, cuenta conjunta,
+tarjetas con cupos distintos, Merit Medical en vez de OX, Allstate que a veces es
+el carro y a veces el apartamento, la gasolina siempre en Sam's, la colegiatura
+cada semestre— salió otra tanda:
+
+| # | Lo que fallaba | Corrección |
+|---|---|---|
+| 43 | **El saldo de deuda tomaba la foto más vieja, no la más nueva.** El comparador de los saldos capturados estaba escrito al derecho (`monthDiff(a, b)` mide de `a` hacia `b`), así que la lista quedaba al revés: con tus estados de dic-2024, ene y feb-2025 importados, en febrero la app mostraba el saldo de diciembre. | Comparador invertido y dos pruebas que lo fijan: el saldo de diciembre es el de diciembre y el de febrero es el de febrero. |
+| 44 | La app contaba tu deuda como si fuera la única. Empezaste a usar la tarjeta de tu esposa (en $0) para que tu Visa no siguiera subiendo, y la app lo veía como una mejora. | `householdDebt` suma las dos columnas. Si una baja y la otra sube, sale en rojo: **"La deuda del hogar no bajó: solo cambió de tarjeta"**, con el total real. |
+| 45 | Las tarjetas no tenían cupo, así que nada avisaba del uso del cupo (lo que de verdad mira el buró). | Cada deuda lleva `limit`. Barra de cupo en cada tarjeta, aviso pasando el 30% con el monto exacto al que hay que bajar, y aviso rojo si el saldo **no cabe** en el cupo. |
+| 46 | El saldo de $9,040.42 que traía el plan no cabe en un cupo de $2,000: uno de los dos datos está mal, o hay otra tarjeta. La app lo daba por bueno. | Se marca como dato imposible hasta que lo corrijas. |
+| 47 | No se veía de quién salía el dinero: todo era un montón. | "Quién puso y quién gastó" en el mes, por dueño de la cuenta (tuya, de ella, conjunta), con el porcentaje de cada uno. Y dice claro que mientras falten los estados de tu esposa el corte está **incompleto**. |
+| 48 | `2.6` decía "Allstate" como si siempre hubiera sido tu seguro de carro. Antes fue Sun Coast/Unique, y Allstate también es el seguro del apartamento (muchas veces en el mismo cargo). | `2.6` ahora es "Seguro de auto" a secas, hay `2.8` para el del apartamento, y un cargo de Allstate entra con media confianza y la pregunta: *¿auto, apartamento o los dos?* |
+| 49 | Zelle entraba, Venmo no. | Las categorías de entrada y salida dicen **Zelle / Venmo / Cash App**, y la cuenta también. |
+| 50 | No había forma de saber si de verdad sale más barato cargar en Sam's. | Al registrar gasolina puedes anotar los galones del recibo. La app calcula el **$/galón** (no te lo pide: lo saca del monto entre los galones), y en el plan ves lo más barato, lo más caro, tu promedio ponderado y el precio mes a mes. |
+| 51 | La universidad no existía en el catálogo: la colegiatura del semestre caía en "Educación", un gasto suelto. | Categoría **12 UNIVERSIDAD** (colegiatura con fondo propio, libros, cuotas). La colegiatura se junta mes a mes como el DMV. Lo que estaba en `8.6` se reasigna solo a `12.2`. |
+| 52 | Un retiro de cajero o un depósito en efectivo se clasificaba como cualquier cosa. | `9.5 Efectivo retirado` y `1.8 Efectivo depositado`: se mueve de lugar, no aparece ni se desaparece. |
+| 53 | Los depósitos que no reconoces se iban a "otro ingreso" y ensuciaban el total. | `1.7 Depósito sin identificar`, desmarcado por defecto: aparece aparte para que lo revises, no mezclado con tu sueldo. |
+
+### Lo que falta de tu lado
+
+- **Los estados de cuenta de tu esposa.** Sin ellos, "quién puso y quién gastó"
+  solo cuenta lo tuyo, y la app lo dice en pantalla en vez de fingir que cuadra.
+- **El cupo y el APR de la tarjeta de ella.** Si su tasa es más alta que la de tu
+  Visa, mover el gasto a su tarjeta sale **más caro**, no más barato.
+- **El cupo real de tu Visa.** El saldo que traía el plan no cabe en $2,000.

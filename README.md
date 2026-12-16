@@ -27,6 +27,10 @@ No hay servidor, no hay cuenta, no se envía nada a ningún lado. Los datos vive
 | Ver cuánto debo de verdad y cuándo salgo | Pestaña **Deudas**: saldos reales + avalancha + gráfica |
 | De dónde sacar para pagar más rápido | Pestaña **Plan**: compara tu promedio real contra tus topes y lo ordena |
 | Qué pasa si recorto o si llega el reembolso | **Simulador**: te dice cuántos meses antes sales y cuánto interés ahorras |
+| Cuánto debemos **entre los dos**, no solo yo | Pestaña **Deudas**: deuda del hogar por dueño, con cupo usado de cada tarjeta |
+| Quién puso y quién gastó este mes | Pestaña **Mes**: corte por dueño de la cuenta (tuya, de ella, la conjunta) |
+| Si de verdad sale más barato cargar en Sam's | Pestaña **Plan**: $/galón de cada carga, el más barato, el más caro y tu promedio |
+| La colegiatura del semestre sin que descuadre el mes | Categoría **12 UNIVERSIDAD** con fondo propio, como el DMV |
 
 ## 2. El diagnóstico que la app te va a repetir cada mes
 
@@ -80,7 +84,7 @@ assets/js/storage.js    persistencia, migración desde la versión anterior, imp
 assets/js/ui.js         pestañas Hoy y Mes
 assets/js/ui-plan.js    pestañas Deudas, Plan e Histórico + gráfica
 assets/js/app.js        estado, eventos y arranque
-tests/                  74 + 23 pruebas que corren en Node, sin navegador
+tests/                  267 pruebas que corren en Node, sin navegador
 docs/                   diagnóstico financiero y lista de errores corregidos
 ```
 

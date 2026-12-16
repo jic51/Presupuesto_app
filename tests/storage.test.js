@@ -45,6 +45,18 @@ ok(n.merchant.length === 120, 'el comercio se recorta a 120 caracteres');
 ok(S.normalizeTx({ subId: '3.2', amount: 10 }) === null, 'un movimiento sin fecha ni mes se descarta');
 ok(S.normalizeTx({ date: '2027-01-01', subId: 'inventada', amount: 10 }) === null, 'una subcategoría inexistente se descarta');
 
+console.log('\n── Categoría 12 UNIVERSIDAD y galones');
+var univ = S.migrate({ schemaVersion: 3, transactions: [
+  { date: '2025-02-10', subId: '8.6', amount: 66.64, merchant: 'BYUI UNIVSTORE', account: 'macu_checking' }
+]});
+ok(univ.transactions.length === 1 && univ.transactions[0].subId === '12.2',
+   'un respaldo viejo con 8.6 (Educación) entra en 12.2 Libros y materiales, no se pierde');
+var gas = S.normalizeTx({ date: '2026-12-02', type: 'expense', amount: 48.10, gallons: '13.000',
+                          subId: '5.1', account: 'macu_checking', merchant: "SAM'S CLUB" });
+ok(gas.gallons === 13, 'los galones del recibo se guardan como número');
+ok(S.normalizeTx({ date: '2026-12-02', amount: 10, subId: '5.1', gallons: 0 }).gallons === null,
+   'y 0 galones es lo mismo que no haberlos anotado');
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));

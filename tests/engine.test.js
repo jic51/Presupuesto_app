@@ -296,6 +296,79 @@ ok(!al.some(function (a) { return /5 cheques/.test(a.title); }), 'ni se le pide 
 var alPlan = E.alerts(hist, CFG.PLAN.startMonth);
 ok(!alPlan.some(function (a) { return a.title === 'Mes histórico'; }), 'el mes de arranque del plan no es histórico');
 
+console.log('\n── Deuda del hogar: cupos y columnas');
+(function () {
+  var st = S.emptyState();
+  st.debtOverrides = { visa_macu: { balance: 1800 }, esposa_card: { balance: 0 } };
+  st.debtSnapshots = [
+    { debtId: 'visa_macu',  month: '2026-11', balance: 1800 },
+    { debtId: 'visa_macu',  month: '2026-12', balance: 1500 },
+    { debtId: 'esposa_card', month: '2026-11', balance: 0 },
+    { debtId: 'esposa_card', month: '2026-12', balance: 600 }
+  ];
+  /* El saldo que vale es el ÚLTIMO capturado, no el primero. */
+  ok(E.debtBalanceAt(st, 'visa_macu', '2026-12').balance === 1500, 'toma el saldo más reciente, no el más viejo');
+  ok(E.debtBalanceAt(st, 'visa_macu', '2026-11').balance === 1800, 'y en noviembre el de noviembre');
+
+  var h = E.householdDebt(st, '2026-12');
+  var visa = h.rows.filter(function (r) { return r.id === 'visa_macu'; })[0];
+  ok(visa.limit === 2000 && visa.used === 75, 'calcula el porcentaje del cupo usado');
+  ok(visa.change === -300, 'y cuánto bajó contra el mes pasado');
+  ok(h.byOwner.esposa === 600, 'separa la deuda por dueño: la tarjeta de ella va en su columna');
+  ok(h.byOwner.yo === E.r2(h.total - 600), 'y el resto queda en la tuya');
+  ok(h.total === E.r2(h.byOwner.yo + h.byOwner.esposa), 'el total del hogar es la suma de las dos columnas');
+  ok(h.change === 300, 'bajar $300 tu Visa y subir $600 la de ella deja al hogar $300 PEOR');
+
+  var al = E.alerts(st, '2026-12');
+  ok(al.some(function (a) { return /solo cambió de tarjeta/.test(a.title); }),
+     'avisa que pasar el gasto a la tarjeta de ella no bajó la deuda');
+  ok(al.some(function (a) { return /75% del cupo/.test(a.title); }), 'y que va arriba del 30% del cupo');
+
+  var st2 = S.emptyState();
+  st2.debtOverrides = { visa_macu: { balance: 9040.42 } };
+  ok(E.alerts(st2, CFG.PLAN.startMonth).some(function (a) { return /no cabe en el cupo/.test(a.title); }),
+     'un saldo de $9,040 en un cupo de $2,000 se marca como dato imposible');
+})();
+
+console.log('\n── Quién puso y quién gastó');
+(function () {
+  var st = S.emptyState();
+  [['2026-12-02', 'income', 700.60, 'macu_checking', '1.1'],
+   ['2026-12-03', 'expense', 120, 'macu_checking', '3.1'],
+   ['2026-12-04', 'expense', 60, 'esposa_card', '3.1'],
+   ['2026-12-04', 'expense', 15, 'conjunta', '4.2']].forEach(function (a) {
+    st.transactions.push(S.normalizeTx({ date: a[0], type: a[1], amount: a[2], account: a[3], subId: a[4], merchant: 'x' }));
+  });
+  /* Un movimiento viejo sin cuenta anotada: no debe desaparecer del corte. */
+  st.transactions.push({ id: 'viejo', date: '2026-12-05', type: 'expense', amount: 40, account: '', subId: '3.1', merchant: 'x' });
+  var o = E.ownerSplit(st, '2026-12');
+  var yo = o.rows.filter(function (r) { return r.owner === 'yo'; })[0];
+  var ella = o.rows.filter(function (r) { return r.owner === 'esposa'; })[0];
+  ok(yo.income === 700.60 && yo.expense === 120, 'suma lo tuyo por la cuenta del movimiento');
+  ok(ella.expense === 60, 'y lo de ella en su tarjeta');
+  ok(o.rows.some(function (r) { return !r.owner && r.expense === 40; }), 'lo que no tiene cuenta anotada no se esconde');
+  ok(o.rows.some(function (r) { return r.owner === 'conjunta' && r.expense === 15; }), 'y la cuenta conjunta va aparte');
+  ok(o.expense === 235 && o.income === 700.60, 'los totales cuadran con lo registrado');
+})();
+
+console.log('\n── Gasolina: precio por galón');
+(function () {
+  var st = S.emptyState();
+  [['2026-12-02', 48.10, 13.000], ['2026-12-16', 41.86, 11.000]].forEach(function (a) {
+    st.transactions.push(S.normalizeTx({ date: a[0], type: 'expense', amount: a[1], gallons: a[2],
+                                         account: 'macu_checking', subId: '5.1', merchant: "SAM'S CLUB" }));
+  });
+  st.transactions.push(S.normalizeTx({ date: '2026-12-20', type: 'expense', amount: 30,
+                                       account: 'macu_checking', subId: '5.1', merchant: "SAM'S CLUB" }));
+  var f = E.fuelReport(st, ['2026-12']);
+  ok(f.withGallons === 2 && f.withoutGallons === 1, 'cuenta las cargas con y sin galones');
+  ok(f.gallons === 24 && f.avgPpg === 3.75, 'el promedio es ponderado por galón, no de precios');
+  ok(f.minPpg === 3.7 && f.maxPpg === 3.81, 'y marca la más barata y la más cara');
+  ok(f.totalSpent === 119.96, 'el gasto total incluye la carga sin galones');
+  ok(f.months[0].spent === 119.96 && f.months[0].ppg === 3.75,
+     'pero el $/galón del mes NO la cuenta: si no hay galones no hay precio');
+})();
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));

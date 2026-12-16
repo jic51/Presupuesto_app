@@ -60,7 +60,7 @@ ok(cl('MERIT MEDICAL SYSTEMS DIR DEP', 'credit').subId === '1.1', 'nómina anter
 ok(cl('IRS TREAS 310 TAX REF', 'credit').subId === '1.2', 'reembolso federal → 1.2');
 ok(cl('STATE OF UTAH TAX COMMISSION', 'credit').subId === '1.3', 'reembolso estatal → 1.3');
 ok(cl('ZELLE FROM PERSONA EJEMPLO', 'credit').subId === '1.4', 'Zelle recibido → 1.4');
-ok(cl('DEPOSITO DESCONOCIDO 99', 'credit').subId === '1.5', 'depósito sin identificar → 1.5 con baja confianza');
+ok(cl('DEPOSITO DESCONOCIDO 99', 'credit').subId === '1.7', 'un depósito que no se reconoce NO se cuenta como ingreso extra: va a 1.7');
 ok(cl('DEPOSITO DESCONOCIDO 99', 'credit').confidence < 0.5, 'y queda marcado para revisión');
 
 group('Un cargo nunca cae en una categoría de ingreso');
@@ -288,8 +288,11 @@ ok(byId['10.2'] === 1, 'el pago del préstamo');
 ok(byId['10.6'] === 1, 'el pago a Credit First');
 
 group('Lo que no se entiende empieza desmarcado');
-var raro = bq.items.filter(function (x) { return /SUN COAST/.test(x.description); })[0];
-ok(raro.subId === null && raro.include === false, 'un comercio desconocido no se importa a ciegas', raro);
+var braro = I.buildBatch(blank(), I.parseStatementText('  11/05  COMERCIO QUE NADIE CONOCE 7            25.00', { year: 2026 }), {});
+ok(braro.items[0].subId === null && braro.items[0].include === false,
+   'un comercio desconocido no se importa a ciegas', braro.items[0]);
+ok(bq.items.filter(function (x) { return /SUN COAST/.test(x.description); })[0].subId === '2.6',
+   'y Sun Coast ya se reconoce como el seguro de auto anterior');
 
 group('La Visa de MACU');
 var bv = I.buildBatch(blank(), VISA, {});
@@ -299,7 +302,8 @@ ok(bv.items.every(function (x) { return x.account === 'macu_visa' || x.subId ===
    'todo se carga a la Visa, salvo el pago que sale de otra cuenta');
 ok(m['WM SUPERCENT'].subId === '3.2', 'WM SUPERCENTER es Walmart');
 ok(m['TST*RESTAURA'].subId === '4.2', 'TST* es un restaurante cobrando por Toast');
-ok(m['UNIVSTORE - '].subId === '8.6', 'la librería universitaria es educación');
+ok(m['UNIVSTORE - '].subId === '12.2', 'la librería universitaria entra en UNIVERSIDAD');
+ok(m['UNIVSTORE - '].confidence < 1,   'pero se marca para que tú digas si fue colegiatura o libros');
 
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');

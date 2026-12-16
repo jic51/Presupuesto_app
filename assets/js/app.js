@@ -78,11 +78,11 @@
         '<div class="grid-2"><div>' + U.captureForm(state, active) + '</div><div>' +
         U.txList(state, active, drill) + (drill ? '<div class="card"><button class="btn" id="clearDrill">Ver todos los movimientos del mes</button></div>' : '') +
         '</div></div>';
-      fillQuickChips(); fillMerchantList();
+      fillQuickChips(); fillMerchantList(); syncFuelBox();
     } else if (tab === 'tMes') {
       document.getElementById('tMes').innerHTML =
         U.tiles(state, active) + U.reconcile(state, active) +
-        U.monthBreakdown(state, active) + U.merchants(state, active);
+        U.monthBreakdown(state, active) + U.ownerPanel(state, active) + U.merchants(state, active);
     } else if (tab === 'tDeuda') {
       document.getElementById('tDeuda').innerHTML = P.debtPanel(state, active);
       wireChart();
@@ -160,21 +160,40 @@
       account: CFG.accountById[g('fAccount')] ? g('fAccount') : 'macu_checking',
       note: g('fNote').trim().slice(0, 300),
       type: it.catId === '1' ? 'income' : it.catId === '10' ? 'debt' : it.catId === '11' ? 'saving' : 'expense',
+      gallons: it.fuel ? (parseFloat(g('fGal')) || null) : null,
       createdAt: new Date().toISOString()
     };
   }
+  /* Los campos de galones solo aparecen cuando la categoría es gasolina. */
+  function syncFuelBox() {
+    var box = document.getElementById('fuelBox'), sel = document.getElementById('fSub');
+    if (!box || !sel) return;
+    var it = CFG.itemsById[sel.value];
+    box.classList.toggle('hide', !(it && it.fuel));
+    if (it && it.fuel) calcPpg();
+  }
+  /* El precio por galón no se teclea: sale del monto entre los galones. */
+  function calcPpg() {
+    var gal = parseFloat((document.getElementById('fGal') || {}).value);
+    var amt = parseFloat((document.getElementById('fAmount') || {}).value);
+    var out = document.getElementById('fPpg');
+    if (!out) return;
+    out.value = (gal > 0 && amt > 0) ? (amt / gal).toFixed(3) : '';
+  }
   function clearForm() {
-    ['fId', 'fAmount', 'fMerchant', 'fNote'].forEach(function (id) {
+    ['fId', 'fAmount', 'fMerchant', 'fNote', 'fGal', 'fPpg'].forEach(function (id) {
       var e = document.getElementById(id); if (e) e.value = '';
     });
     var b = document.querySelector('#txForm button[type=submit]');
     if (b) b.textContent = 'Guardar';
+    syncFuelBox();
   }
   function loadIntoForm(t) {
     tab = 'tHoy'; render();
     var set = function (id, v) { var e = document.getElementById(id); if (e) e.value = v; };
     set('fId', t.id); set('fDate', t.date); set('fSub', t.subId); set('fAmount', t.amount);
     set('fMerchant', t.merchant); set('fAccount', t.account); set('fNote', t.note);
+    set('fGal', t.gallons || ''); syncFuelBox(); calcPpg();
     var b = document.querySelector('#txForm button[type=submit]');
     if (b) b.textContent = 'Guardar cambios';
     document.getElementById('fAmount').focus();
@@ -300,6 +319,8 @@
     }
     if (el.id === 'fileImport') { importFile(el.files[0], 'json'); el.value = ''; return; }
     if (el.id === 'fileCsv') { queueBankFiles(el.files); el.value = ''; return; }
+    if (el.id === 'fSub') { syncFuelBox(); return; }
+    if (el.id === 'fGal' || el.id === 'fAmount') { calcPpg(); return; }
     if (el.classList.contains('capMin') || el.classList.contains('capMax')) { saveCap(el); return; }
     if (el.classList.contains('fundMo')) {
       var fid = el.dataset.fund, v = Math.max(0, Number(el.value) || 0);

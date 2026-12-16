@@ -195,7 +195,9 @@
 
     var snaps = (state.debtSnapshots || [])
       .filter(function (s) { return s.debtId === debtId && monthDiff(s.month, mKey) >= 0; })
-      .sort(function (a, b) { return monthDiff(a.month, b.month); });
+      /* Orden ascendente por mes. Ojo: monthDiff(a,b) mide de a hacia b, así que
+         el comparador va al revés; escrito al derecho tomaba el saldo MÁS VIEJO. */
+      .sort(function (a, b) { return monthDiff(b.month, a.month); });
 
     var base = { month: addMonths(CFG.PLAN.startMonth, -1), balance: opening };
     if (snaps.length) base = { month: snaps[snaps.length - 1].month, balance: snaps[snaps.length - 1].balance };
@@ -624,6 +626,54 @@
   }
 
   /* Top comercios del mes, de toda la categoría o global: "cada salida" */
+  /* ======================= GASOLINA =======================
+     Siempre cargan en Sam's porque creen que sale más barato. Con los galones
+     y el monto se puede comprobar: precio por galón, cuánto se lleva al mes y
+     si el precio sube o baja. Sin galones capturados no se inventa nada. */
+  function fuelReport(state, months) {
+    var ids = CFG.CATALOG.reduce(function (a, c) {
+      c.items.forEach(function (it) { if (it.fuel) a.push(it.id); });
+      return a;
+    }, []);
+    var tx = (state.transactions || []).filter(function (t) {
+      return ids.indexOf(t.subId) >= 0 && (!months || months.indexOf(monthKey(t.date)) >= 0);
+    }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+
+    var fills = tx.filter(function (t) { return Number(t.gallons) > 0; }).map(function (t) {
+      return { date: t.date, month: monthKey(t.date), merchant: t.merchant,
+               amount: r2(t.amount), gallons: Number(t.gallons), ppg: r2(t.amount / t.gallons) };
+    });
+    var byMonth = {};
+    tx.forEach(function (t) {
+      var k = monthKey(t.date);
+      byMonth[k] = byMonth[k] || { month: k, spent: 0, gallons: 0, fills: 0, spentWithGallons: 0, ppg: null };
+      byMonth[k].spent = r2(byMonth[k].spent + t.amount);
+      byMonth[k].fills++;
+      /* El $/galón del mes solo puede salir de las cargas que SÍ traen galones:
+         meter el monto de una carga sin galones infla el precio. */
+      if (Number(t.gallons) > 0) {
+        byMonth[k].gallons = r2(byMonth[k].gallons + Number(t.gallons));
+        byMonth[k].spentWithGallons = r2(byMonth[k].spentWithGallons + t.amount);
+        byMonth[k].ppg = r2(byMonth[k].spentWithGallons / byMonth[k].gallons);
+      }
+    });
+    var gal = fills.reduce(function (a, f) { return a + f.gallons; }, 0);
+    var amt = fills.reduce(function (a, f) { return a + f.amount; }, 0);
+    var prices = fills.map(function (f) { return f.ppg; });
+    return {
+      fills: fills,
+      months: Object.keys(byMonth).sort().map(function (k) { return byMonth[k]; }),
+      totalSpent: r2(tx.reduce(function (a, t) { return a + t.amount; }, 0)),
+      withGallons: fills.length,
+      withoutGallons: tx.length - fills.length,
+      gallons: r2(gal),
+      avgPpg: gal > 0 ? r2(amt / gal) : null,          /* promedio ponderado, no de precios */
+      minPpg: prices.length ? Math.min.apply(null, prices) : null,
+      maxPpg: prices.length ? Math.max.apply(null, prices) : null,
+      lastPpg: fills.length ? fills[fills.length - 1].ppg : null
+    };
+  }
+
   function merchantReport(state, mKey, filter) {
     var txs = (state.transactions || []).filter(function (t) {
       if (monthKey(t.date) !== mKey || t.type !== 'expense') return false;
@@ -646,6 +696,96 @@
   /* ========================================================================
      ALERTAS — lo que el tablero debe gritar
      ======================================================================== */
+  /* ---------------------------------------------------------------
+     QUIÉN PUSO Y QUIÉN GASTÓ
+     Cada cuenta tiene dueño: tuya, de ella, o la conjunta. Con eso se puede
+     ver de dónde salió el dinero del mes sin inventar nada: lo dice la
+     cuenta del movimiento, no una suposición.
+     --------------------------------------------------------------- */
+  function ownerSplit(state, mKey) {
+    var base = {};
+    Object.keys(CFG.OWNERS || {}).forEach(function (k) {
+      base[k] = { owner: k, name: CFG.OWNERS[k], income: 0, expense: 0, count: 0 };
+    });
+    var sinCuenta = { owner: '', name: 'Sin cuenta anotada', income: 0, expense: 0, count: 0 };
+    (state.transactions || []).forEach(function (t) {
+      if (monthKey(t.date) !== mKey) return;
+      var acc = CFG.accountById[t.account];
+      var row = acc && base[acc.owner] ? base[acc.owner] : sinCuenta;
+      if (t.type === 'income') row.income = r2(row.income + t.amount);
+      else row.expense = r2(row.expense + t.amount);
+      row.count++;
+    });
+    var rows = Object.keys(base).map(function (k) { return base[k]; });
+    if (sinCuenta.count) rows.push(sinCuenta);
+    rows = rows.filter(function (r) { return r.count > 0; });
+    var ti = r2(sum(rows, function (r) { return r.income; }));
+    var te = r2(sum(rows, function (r) { return r.expense; }));
+    rows.forEach(function (r) {
+      r.net = r2(r.income - r.expense);
+      r.incomeShare = ti > 0 ? r2(r.income / ti * 100) : null;
+      r.expenseShare = te > 0 ? r2(r.expense / te * 100) : null;
+    });
+    return { rows: rows, income: ti, expense: te,
+             /* Si solo hay movimientos de una persona, no es que la otra no gaste:
+                es que faltan sus estados de cuenta. */
+             onlyOne: rows.filter(function (r) { return r.owner; }).length <= 1 };
+  }
+
+  /* ---------------------------------------------------------------
+     DEUDA DEL HOGAR
+     Tú y tu esposa tienen cuentas y tarjetas separadas, pero la deuda se
+     paga del mismo bolsillo. Pasar el gasto de tu Visa a la tarjeta de ella
+     no baja nada: solo cambia de columna. Esta función suma las dos
+     columnas para que la app te diga la verdad, y de paso mide cuánto del
+     cupo llevas usado (arriba del 30% te castiga el score).
+     --------------------------------------------------------------- */
+  function householdDebt(state, mKey) {
+    var prevKey = addMonths(mKey, -1);
+    var rows = CFG.DEBTS.map(function (d) {
+      /* debtBalanceAt devuelve {from, balance, isSnapshot} o null */
+      var b1 = debtBalanceAt(state, d.id, mKey);
+      var b0 = debtBalanceAt(state, d.id, prevKey);
+      var bal   = b1 ? b1.balance : null;
+      var antes = b0 ? b0.balance : null;
+      var lim   = d.limit != null ? d.limit : null;
+      return {
+        id: d.id, name: d.name, owner: d.owner || 'yo',
+        ownerName: (CFG.OWNERS || {})[d.owner || 'yo'] || 'Yo',
+        balance: bal, previous: antes,
+        change: (bal != null && antes != null) ? r2(bal - antes) : null,
+        limit: lim,
+        used: (lim && bal != null) ? r2(bal / lim * 100) : null,
+        free: (lim && bal != null) ? r2(lim - bal) : null,
+        overLimit: !!(lim && bal != null && bal > lim),
+        apr: apr(state, d.id),
+        unknown: bal == null,
+        note: d.limitNote || d.note || ''
+      };
+    });
+    var known = rows.filter(function (r) { return !r.unknown; });
+    var byOwner = {};
+    Object.keys(CFG.OWNERS || {}).forEach(function (k) { byOwner[k] = 0; });
+    known.forEach(function (r) { byOwner[r.owner] = r2((byOwner[r.owner] || 0) + r.balance); });
+    var total = r2(sum(known, function (r) { return r.balance; }));
+    var conAntes = rows.filter(function (r) { return r.change != null; });
+    var antesTot = r2(sum(conAntes, function (r) { return r.previous; }));
+    var hoyTot   = r2(sum(conAntes, function (r) { return r.balance; }));
+    return {
+      rows: rows, byOwner: byOwner, total: total,
+      previousTotal: conAntes.length ? antesTot : null,
+      change: conAntes.length ? r2(hoyTot - antesTot) : null,
+      unknown: rows.length - known.length,
+      limitTotal: r2(sum(known, function (r) { return r.limit || 0; })),
+      /* Solo cuenta el cupo de lo que sí tiene cupo (las tarjetas), no los préstamos */
+      usedTotal: (function () {
+        var conCupo = known.filter(function (r) { return r.limit; });
+        var lim = sum(conCupo, function (r) { return r.limit; });
+        return lim ? r2(sum(conCupo, function (r) { return r.balance; }) / lim * 100) : null;
+      })()
+    };
+  }
+
   function alerts(state, mKey) {
     var out = [];
     var cf = cashflow(state, mKey);
@@ -681,6 +821,28 @@
           text: CFG.debtById[d.id].note });
       }
     });
+    /* La deuda es una sola, aunque esté repartida en dos nombres. */
+    var hog = householdDebt(state, mKey);
+    var subieron = hog.rows.filter(function (r) { return r.change != null && r.change > 0.01; });
+    var bajaron  = hog.rows.filter(function (r) { return r.change != null && r.change < -0.01; });
+    if (subieron.length && bajaron.length && hog.change != null && hog.change > -0.01) {
+      out.push({ level: 'danger', title: 'La deuda del hogar no bajó: solo cambió de tarjeta',
+        text: 'Bajó ' + bajaron.map(function (r) { return r.name.split('·')[0].trim(); }).join(', ') +
+              ' y subió ' + subieron.map(function (r) { return r.name.split('·')[0].trim() + ' (+' + money(r.change) + ')'; }).join(', ') +
+              '. En total siguen debiendo ' + money(hog.total) + '. Mover el gasto a otra tarjeta solo cambia a quién le deben.' });
+    }
+    hog.rows.forEach(function (r) {
+      if (r.overLimit) {
+        out.push({ level: 'danger', title: r.name.split('·')[0].trim() + ': el saldo no cabe en el cupo',
+          text: 'Saldo ' + money(r.balance) + ' contra un cupo de ' + money(r.limit) + ' (' + r.used + '% usado). ' +
+                'Uno de los dos datos está mal, o hay otra tarjeta además de esta. Corrígelo antes de confiar en el plan.' });
+      } else if (r.used != null && r.used >= 30) {
+        out.push({ level: 'warn', title: r.name.split('·')[0].trim() + ': ' + r.used + '% del cupo usado',
+          text: 'Debes ' + money(r.balance) + ' de ' + money(r.limit) + '. Arriba del 30% el buró te baja el score aunque pagues a tiempo. ' +
+                'Para volver al 30% tendrías que bajar a ' + money(r2(r.limit * 0.3)) + '.' });
+      }
+    });
+
     if (!esHistorico && cf.income.isFiveCheckMonth) {
       out.push({ level: 'good', title: 'Mes de 5 cheques',
         text: 'Este mes cobras ' + cf.income.expectedChecks + ' veces. El cheque extra (~' + money(cf.income.avgCheck) +
@@ -730,7 +892,8 @@
     apr: apr, minPay: minPay, isDebtActive: isDebtActive,
     fundMonthly: fundMonthly, fundsTotalMonthly: fundsTotalMonthly, fundsState: fundsState,
     rollup: rollup, cashflow: cashflow, amortize: amortize, whatIf: whatIf,
-    trailing: trailing, cutPlan: cutPlan, merchantReport: merchantReport, alerts: alerts
+    trailing: trailing, cutPlan: cutPlan, merchantReport: merchantReport, fuelReport: fuelReport,
+    householdDebt: householdDebt, ownerSplit: ownerSplit, alerts: alerts
   };
 
   root.FinEngine = API;

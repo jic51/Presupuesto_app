@@ -71,11 +71,12 @@
     R(/\b(ox\s*glass|oxglass)s?\b/i, '1.1'),
     R(/\b(merit\s*medic\w*)\b/i, '1.1'),
     R(/\b(doordash|uber\s*(usa|eats|bv|trip)|lyft\s*driver|instacart|grubhub)\b/i, '1.5', 1, 'ingreso de apps'),
-    R(/\bdeposit\s+by\s+check\b/i, '1.5', 0.55, 'cheque depositado — di de qué fue'),
+    R(/\bdeposit\s+by\s+check\b/i, '1.7', 0.6, 'cheque depositado — falta saber de qué fue'),
     R(/\b(payroll|direct\s*dep|dir\s*dep|salary|nomina|nómina)\b/i, '1.1', 0.75),
     R(/\b(irs\s*treas|irs\s*tax\s*ref|us\s*treasury|tax\s*ref.*irs)s?\b/i, '1.2'),
     R(/\b(state\s*of\s*utah|utah\s*state\s*tax|tax\s*commission|utah\s*tax\s*ref|utahtaxrfd)s?\b/i, '1.3'),
     R(/\b(zelle|venmo|cash\s*app)\b.*\b(from|recv|received|deposit)\b/i, '1.4', 0.8),
+    R(/\b(zelle|venmo|cash\s*app)\b/i, '1.4', 0.5, 'Zelle/Venmo: si fue dinero que TÚ mandaste, dime en qué'),
     R(/\b(karl\s*godito|godito)\b/i, '1.4', 0.9),
 
     /* ---- 10 PAGOS A DEUDA (se detectan antes que los gastos) ---- */
@@ -91,7 +92,13 @@
     /* ---- 2 VIVIENDA Y SERVICIOS ---- */
     R(/\b(summerwood)s?\b/i, '2.1'),
     R(/\b(rockymtn|rocky\s*mtn|pacificorp|power\s*bill)\b/i, '2.2', 1, 'recibo de luz'),
-    R(/\b(bear\s*river\s*mut\w*)\b/i, '2.6', 1, 'seguro'),
+    R(/\b(sun\s*coast|suncoast|unique\s*insurance|sun\s*coast\/unique)\b/i, '2.6', 1, 'seguro de auto anterior'),
+    R(/\b(bear\s*river\s*mut\w*|bear\s*river)\b/i, '2.6', 1, 'seguro de auto anterior'),
+    R(/\b(progressive|geico|state\s*farm|farmers\s*ins|usaa|liberty\s*mutual|safeco|the\s*general)\b/i, '2.6', 0.9, 'seguro de auto'),
+    /* Allstate cubre el auto Y el apartamento, y muchas veces en un solo cargo:
+       se manda al auto con confianza baja para que tú lo partas si toca. */
+    R(/\b(allstate)\b/i, '2.6', 0.5, 'Allstate: ¿auto, apartamento o los dos en un cargo?'),
+    R(/\b(renters?\s*ins\w*|lemonade|assurant|seguro\s*de\s*inquilino)\b/i, '2.8', 0.9, 'seguro del apartamento'),
     R(/\b(apartment|apts|rent|renta|leasing|property\s*mgmt)\b/i, '2.1', 0.55),
     R(/\b(rocky\s*mountain\s*power|rmp\s*utah|pacificorp)s?\b/i, '2.2'),
     R(/\b(enbridge|questar|dominion\s*energy|gas\s*company)s?\b/i, '2.3'),
@@ -109,7 +116,12 @@
 
     /* ---- 3 SUPERMERCADO ---- */
     R(/\b(winco\s*foods?|wm\s*supercenter)\b/i, '3.2'),
-    R(/\b(sam'?s\s*club|sams\s*club|costco\s*whse|costco\s*wholesale)s?\b/i, '3.1'),
+    /* En Sam's cargan gasolina, hacen la despensa y pagan la membresía anual:
+       el mismo nombre, tres categorías. Lo que se puede distinguir se distingue;
+       lo demás se manda a despensa con confianza baja para que lo revises. */
+    R(/\b(sam'?s|sams|costco)\b[^\n]*\b(fuel|gas|gasoline|pump)\b/i, '5.1', 1, 'gasolina en Sam\'s'),
+    R(/\b(sam'?s|sams|costco)\b[^\n]*\b(renewal|membership|member\s*fee|annual\s*fee)\b/i, '7.4', 1, 'membresía anual'),
+    R(/\b(sam'?s\s*club|sams\s*club|costco\s*whse|costco\s*wholesale)s?\b/i, '3.1', 0.55, "Sam's: ¿despensa o gasolina? Confírmalo"),
     R(/\b(wal[-\s]?mart|walmart|smith'?s\s*food|smiths|harmons|kroger|associated\s*food|macey'?s|lin'?s\s*market|winco|target\s*grocery)s?\b/i, '3.2'),
     R(/\b(rancho\s*markets?|h\s*mart|hmart|el\s*rancho|la\s*michoacana|carniceria|supermercado|mercado)s?\b/i, '3.3'),
     R(/\b(dollar\s*tree|dollar\s*general|family\s*dollar|7[-\s]?eleven|circle\s*k|convenience)s?\b/i, '3.4'),
@@ -131,15 +143,24 @@
     R(/\b(anthropic|claude\.ai|openai|chatgpt|google\s*one|google\s*storage|google\s*\*?\s*one|cloudflare|github|adobe|microsoft\s*365|dropbox|notion|canva)s?\b/i, '7.1'),
     R(/\b(netflix|spotify|disney\s*plus|disney\+|hulu|hbo|max\.com|youtube\s*premium|paramount|peacock|apple\.com\/bill|apple\s*music|audible)s?\b/i, '7.2'),
 
+    /* ---- 12 UNIVERSIDAD ----
+       La colegiatura y la librería salen del mismo comercio (BYUI UNIVSTORE),
+       así que el monto decide: una materia cuesta cientos, un libro decenas. */
+    R(/\b(tuition|colegiatura|registration\s*fee|matricula|matrícula)s?\b/i, '12.1', 1, 'colegiatura del semestre'),
+    R(/\b(lab\s*fee|course\s*fee|student\s*fee|transcript)s?\b/i, '12.3'),
+    R(/\b(univstore|university\s*store|bookstore|byui|byu-i|byu\s*idaho|campus\s*store)s?\b/i, '12.2', 0.75,
+      'universidad: ¿colegiatura, libros o cuotas? Mira el monto'),
+
     /* ---- 8 HOGAR, ROPA Y PERSONAL ---- */
-    R(/\b(univstore|university\s*store|bookstore|byui|byu-i|tuition|colegiatura)\b/i, '8.6'),
     R(/\b(credit\s*first|cfna)\b/i, '10.6', 1, 'pago a Credit First'),
     R(/\bhome\s*banking\s*transfer\s*to\s*loan\s*0?2\b/i, '10.2'),
     R(/\bhome\s*banking\s*transfer\s*to\s*loan\s*0?1\b/i, '10.1'),
     R(/\btransfer\s+S\d+\s+TO\s+L0?1\b/i, '10.1'),
     R(/\btransfer\s+S\d+\s+TO\s+L0?2\b/i, '10.2'),
     R(/\btransfer\s+S\d+\s+TO\s+L(0?4|40)\b/i, '10.3'),
-    R(/\b(withdrawal\s+at\s+atm|atm\s*withdrawal)\b/i, '9.1', 0.5, 'retiro en cajero — di en qué se fue'),
+    R(/\b(withdrawal\s+at\s+atm|atm\s*withdrawal|cash\s*withdrawal)\b/i, '9.5', 0.7, 'retiro de efectivo — falta decir en qué se fue'),
+    R(/\b(deposit\s+at\s+atm|cash\s*deposit)\b/i, '1.8', 0.8, 'efectivo depositado'),
+    R(/\b(new\s*loan|loan\s*advance|loan\s*disbursement|loan\s*proceeds)\b/i, '1.9', 0.9, 'el banco te prestó: es deuda, no ingreso'),
     R(/\b(amazon|amzn|amazon\s*mktp|amazon\s*prime)s?\b/i, '8.4'),
     R(/\b(home\s*depot|lowe'?s|ikea|bed\s*bath|wayfair|ace\s*hardware|harbor\s*freight)s?\b/i, '8.1'),
     R(/\b(ross\s*stores|ross\s*dress|tj\s*maxx|marshalls|old\s*navy|shein|temu|nike|adidas|foot\s*locker|burlington|dd'?s\s*discount)s?\b/i, '8.2'),
@@ -209,8 +230,12 @@
     var m = firstMatch(desc, isCredit);
     if (m) return done(m.subId, m.score, m.note || 'comercio reconocido', false);
 
-    /* 5. Sin regla: un abono es ingreso extra; un cargo va a revisión. */
-    if (isCredit) return done('1.5', 0.3, 'depósito sin identificar', false);
+    /* 5. Sin regla. Un depósito que no se reconoce NO es "ingreso extra":
+          llamarlo así infla tu ingreso. Queda en 1.7 hasta que lo averigües. */
+    if (isCredit) return done('1.7', 0.3, 'depósito sin identificar — dale categoría cuando sepas', false);
+    if (/\b(zelle|venmo|cash\s*app|paypal)\b/i.test(desc)) {
+      return done(null, 0, 'mandaste dinero por app: di en qué se fue', false);
+    }
     return done(null, 0, 'no reconocido — clasifícalo tú', false);
 
     /* Busca la primera regla que case Y que tenga sentido con el signo:

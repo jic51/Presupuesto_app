@@ -89,6 +89,7 @@
       account: CFG.accountById[t.account] ? t.account : mapLegacyMethod(t.method),
       note: String(t.note || '').slice(0, 300),
       type: type,
+      gallons: Number(t.gallons) > 0 ? Number(t.gallons) : null,
       imported: !!t.imported,
       needsReview: !!t.needsReview,
       createdAt: t.createdAt || new Date().toISOString()
@@ -105,6 +106,7 @@
   }
   /* Mapa de los ids del archivo v2 al catálogo nuevo. */
   var LEGACY = {
+    '8.6': '12.2',   /* 'Educación' pasó a ser la categoría 12 UNIVERSIDAD */
     '1.1': '1.1', '1.2': '1.2', '1.3': '1.5',
     '2.1': '2.1', '2.2': '2.2', '2.3': '2.3', '2.4': '2.4', '2.5': '2.5', '2.6': '2.6', '2.7': '2.7',
     '3.1': '3.2', '3.2': '3.2', '3.3': '3.2', '3.4': '3.2', '3.5': '3.2',

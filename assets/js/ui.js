@@ -155,9 +155,15 @@
       '</div>' +
       '<div class="fld"><label for="fSub">¿Dónde se suma?</label><select id="fSub" required>' + opts + '</select>' +
         '<div class="chips" id="quickChips"></div></div>' +
-      '<div class="fld"><label for="fMerchant">Comercio o descripción</label><input type="text" id="fMerchant" list="merchantList" placeholder="Sam\'s Club, Maverik, cheque OX Glass…" required>' +
+      '<div class="fld"><label for="fMerchant">Comercio o descripción</label><input type="text" id="fMerchant" list="merchantList" placeholder="Sam\'s Club, Rocky Mountain Power, cheque de nómina…" required>' +
         '<datalist id="merchantList"></datalist></div>' +
       '<div class="fld"><label for="fAccount">Cuenta o método</label><select id="fAccount">' + accs + '</select></div>' +
+      /* Solo para gasolina: con galones y precio se puede comparar Sam\'s contra
+         cualquier gasolinera y ver si de verdad sale más barato. */
+      '<div class="row2 fuel-box hide" id="fuelBox">' +
+        '<div class="fld"><label for="fGal">Galones</label><input type="number" id="fGal" step="0.001" min="0" placeholder="0.000" inputmode="decimal"></div>' +
+        '<div class="fld"><label for="fPpg">Precio por galón ($)</label><input type="number" id="fPpg" step="0.001" min="0" placeholder="se calcula solo" inputmode="decimal"></div>' +
+      '</div>' +
       '<div class="fld"><label for="fNote">Nota (opcional)</label><input type="text" id="fNote" placeholder="compra de carne quincenal, abono con taxes…"></div>' +
       '<div class="row2"><button type="submit" class="btn btn-pri" style="justify-content:center">Guardar</button>' +
       '<button type="button" class="btn" id="fCancel" style="justify-content:center">Limpiar</button></div>' +
@@ -242,6 +248,29 @@
       '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div></div>';
   }
 
+  /* ======================= QUIÉN PUSO Y QUIÉN GASTÓ ======================= */
+  function ownerPanel(state, mKey) {
+    var o = E.ownerSplit(state, mKey);
+    if (!o.rows.length) return '';
+    var filas = o.rows.map(function (r) {
+      return '<tr><td class="b">' + esc(r.name) + '<br><span class="xs mut">' + r.count + ' mov.</span></td>' +
+        '<td class="num pos">' + M(r.income) + (r.incomeShare != null ? ' <span class="xs mut">' + r.incomeShare + '%</span>' : '') + '</td>' +
+        '<td class="num">' + M(r.expense) + (r.expenseShare != null ? ' <span class="xs mut">' + r.expenseShare + '%</span>' : '') + '</td>' +
+        '<td class="num b ' + cls(r.net) + '">' + signed(r.net) + '</td></tr>';
+    }).join('');
+    return '<div class="card"><h2>Quién puso y quién gastó' +
+      '<span class="mut sm">sale de la cuenta de cada movimiento, no de una suposición</span></h2>' +
+      '<div class="tscroll"><table><thead><tr><th>Cuenta de</th><th class="num">Entró</th><th class="num">Salió</th><th class="num">Neto</th></tr></thead>' +
+      '<tbody>' + filas +
+      '<tr class="tot"><td>TOTAL DEL MES</td><td class="num pos">' + M(o.income) + '</td><td class="num">' + M(o.expense) +
+      '</td><td class="num b ' + cls(E.r2(o.income - o.expense)) + '">' + signed(E.r2(o.income - o.expense)) + '</td></tr>' +
+      '</tbody></table></div>' +
+      (o.onlyOne ? '<div class="hint-box">Aquí solo aparecen tus cuentas. Mientras no subas los estados de cuenta de tu esposa, ' +
+        'este corte está incompleto: lo que ella gana y gasta no está contado.</div>' : '') +
+      '<p class="xs mut" style="margin-top:.5rem">Las transferencias entre tus cuentas y las de ella no cuentan como ingreso ni como gasto: ' +
+      'la app las marca como movimiento interno para no inflar los totales.</p></div>';
+  }
+
   /* ======================= CUADRE ======================= */
   function reconcile(state, mKey) {
     var cf = E.cashflow(state, mKey), ro = E.rollup(state, mKey);
@@ -302,6 +331,7 @@
     esc: esc, attr: attr, pct: pct, badge: badge, signed: signed, cls: cls, barCls: barCls,
     tiles: tiles, notes: notes, weekTraffic: weekTraffic, captureForm: captureForm,
     txList: txList, monthBreakdown: monthBreakdown, reconcile: reconcile, merchants: merchants,
+    ownerPanel: ownerPanel,
     weekCap: weekCap
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
