@@ -322,6 +322,15 @@
     if (el.id === 'fSub') { syncFuelBox(); return; }
     if (el.id === 'fGal' || el.id === 'fAmount') { calcPpg(); return; }
     if (el.classList.contains('capMin') || el.classList.contains('capMax')) { saveCap(el); return; }
+    /* Saldo de una cuenta: lo dice el banco, no se calcula. Vacío = sin dato,
+       que no es lo mismo que cero. */
+    if (el.classList.contains('cashBal')) {
+      var aid = el.dataset.cash, txt = String(el.value).trim();
+      if (!txt) { delete state.cashBalances[aid]; }
+      else { state.cashBalances[aid] = { balance: E.r2(Number(txt) || 0), at: E.todayISO() }; }
+      persist(); render(); toast(txt ? 'Saldo actualizado.' : 'Saldo borrado.');
+      return;
+    }
     if (el.classList.contains('fundMo')) {
       var fid = el.dataset.fund, v = Math.max(0, Number(el.value) || 0);
       state.fundOverrides[fid] = Object.assign({}, state.fundOverrides[fid], { monthly: v });

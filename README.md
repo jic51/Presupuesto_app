@@ -47,13 +47,17 @@ por defecto, estas son las cuentas reales:
 
 **Ocho meses al año tienen 4 jueves de pago.** En esos meses el presupuesto no cierra ni
 gastando el mínimo en todo: faltan entre $360 y $435. Eso —no un gasto puntual— es lo que
-hizo que la Visa pasara de $421.12 en junio de 2026 a $9,040.42 en noviembre. La tarjeta
+hizo que la Visa pasara de $421.12 en junio de 2026 a $9,234.68 en diciembre. La tarjeta
 estaba tapando un hueco estructural.
 
-Lo que sí sostiene el plan es el **reembolso de impuestos de febrero** (~$7,800 en 2025 y
-2026). Con el gasto al mínimo y sin tocar el reembolso, sales de deudas en **sep 2028
-(22 meses)** pagando $2,329.58 de interés. Aplicando $5,000 del reembolso en feb 2027 y
-feb 2028 sales en **feb 2028: 7 meses antes y $917.90 menos de interés**.
+Con los saldos reales del 17-dic-2026 ($27,886.45 entre cuatro deudas capturadas) y el
+gasto al mínimo, sales de deudas en **abr 2029 (29 meses)** pagando $2,162.25 de interés.
+Aplicando $5,000 del reembolso de febrero en 2027 y otros $5,000 en 2028 sales en
+**jun 2028: 10 meses antes y $908.78 menos de interés**.
+
+> Ese interés está **por debajo del real**: al Loan MACU ID 01 ($6,627.02) todavía le
+> falta el APR, y mientras no lo captures la app lo proyecta como si no cobrara interés.
+> Lo mismo con la Apple Card y Credit First, que ni siquiera tienen saldo capturado.
 
 La app no esconde esto: si el mes no cuadra lo dice en rojo y te da el número exacto.
 
@@ -84,7 +88,7 @@ assets/js/storage.js    persistencia, migración desde la versión anterior, imp
 assets/js/ui.js         pestañas Hoy y Mes
 assets/js/ui-plan.js    pestañas Deudas, Plan e Histórico + gráfica
 assets/js/app.js        estado, eventos y arranque
-tests/                  267 pruebas que corren en Node, sin navegador
+tests/                  277 pruebas que corren en Node, sin navegador
 docs/                   diagnóstico financiero y lista de errores corregidos
 ```
 

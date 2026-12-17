@@ -121,7 +121,7 @@ cada semestre— salió otra tanda:
 | 43 | **El saldo de deuda tomaba la foto más vieja, no la más nueva.** El comparador de los saldos capturados estaba escrito al derecho (`monthDiff(a, b)` mide de `a` hacia `b`), así que la lista quedaba al revés: con tus estados de dic-2024, ene y feb-2025 importados, en febrero la app mostraba el saldo de diciembre. | Comparador invertido y dos pruebas que lo fijan: el saldo de diciembre es el de diciembre y el de febrero es el de febrero. |
 | 44 | La app contaba tu deuda como si fuera la única. Empezaste a usar la tarjeta de tu esposa (en $0) para que tu Visa no siguiera subiendo, y la app lo veía como una mejora. | `householdDebt` suma las dos columnas. Si una baja y la otra sube, sale en rojo: **"La deuda del hogar no bajó: solo cambió de tarjeta"**, con el total real. |
 | 45 | Las tarjetas no tenían cupo, así que nada avisaba del uso del cupo (lo que de verdad mira el buró). | Cada deuda lleva `limit`. Barra de cupo en cada tarjeta, aviso pasando el 30% con el monto exacto al que hay que bajar, y aviso rojo si el saldo **no cabe** en el cupo. |
-| 46 | El saldo de $9,040.42 que traía el plan no cabe en un cupo de $2,000: uno de los dos datos está mal, o hay otra tarjeta. La app lo daba por bueno. | Se marca como dato imposible hasta que lo corrijas. |
+| 46 | El saldo de $9,040.42 que traía el plan no cabía en el cupo de $2,000 que decía el estado de feb-2025. | Se marcaba como dato imposible; **ya está resuelto**: el cupo real es $15,500 y el saldo $9,234.68, o sea 59.58 % usado. El aviso sigue para la próxima vez que un dato no cuadre. |
 | 47 | No se veía de quién salía el dinero: todo era un montón. | "Quién puso y quién gastó" en el mes, por dueño de la cuenta (tuya, de ella, conjunta), con el porcentaje de cada uno. Y dice claro que mientras falten los estados de tu esposa el corte está **incompleto**. |
 | 48 | `2.6` decía "Allstate" como si siempre hubiera sido tu seguro de carro. Antes fue Sun Coast/Unique, y Allstate también es el seguro del apartamento (muchas veces en el mismo cargo). | `2.6` ahora es "Seguro de auto" a secas, hay `2.8` para el del apartamento, y un cargo de Allstate entra con media confianza y la pregunta: *¿auto, apartamento o los dos?* |
 | 49 | Zelle entraba, Venmo no. | Las categorías de entrada y salida dicen **Zelle / Venmo / Cash App**, y la cuenta también. |
@@ -136,4 +136,18 @@ cada semestre— salió otra tanda:
   solo cuenta lo tuyo, y la app lo dice en pantalla en vez de fingir que cuadra.
 - **El cupo y el APR de la tarjeta de ella.** Si su tasa es más alta que la de tu
   Visa, mover el gasto a su tarjeta sale **más caro**, no más barato.
-- **El cupo real de tu Visa.** El saldo que traía el plan no cabe en $2,000.
+- **El APR y el mínimo del Loan MACU ID 01** ($6,627.02). Sin tasa no entra en el
+  orden de avalancha: la app no puede saber si conviene pagarlo antes que la Visa.
+- **Qué es "L01" en tus traspasos.** En MACU el 01 es el ID de tu Visa *y* el del
+  Loan 0001. Los traspasos `TO L01` ahora se preguntan en vez de adivinarse: dilo
+  una vez en la pantalla de revisión y queda aprendido.
+
+## Quinta ronda: saldos reales del 17-dic-2026
+
+| # | Lo que fallaba | Corrección |
+|---|---|---|
+| 54 | La app contaba las deudas pero no el dinero. Decir "debes $27,886" sin decir "y tienes $2,850" no es el cuadro completo. | `cashPosition`: saldo de cada cuenta (capturado por ti, no deducido de los movimientos), neto contra la deuda del hogar y colchón de un mes. |
+| 55 | Nada avisaba si el colchón alcanza. | Aviso cuando el efectivo no cubre un mes completo (gasto al tope + mínimos), con cuánto falta. Y el aviso contrario: si sobra sobre el colchón, lo que cuesta al año tenerlo parado a la tasa de tu deuda más cara. |
+| 56 | El **Loan MACU ID 01** ($6,627.02) no existía en el plan, y sus traspasos `TO L01` se contaban como pago a la Visa. | Deuda nueva con su categoría `10.8`. Los traspasos `TO L01` ya no se adivinan: en MACU el 01 es el ID de la Visa **y** el del Loan 0001, así que entran a media confianza con la pregunta. Los movimientos ya importados se marcan para revisión en vez de moverse solos. |
+| 57 | Una deuda con saldo pero sin APR entraba al final del orden de pago sin decir nada, como si su tasa fuera 0 %. | Aviso propio: sin tasa no se puede saber a cuál pegarle primero. |
+| 58 | En el estado de la tarjeta, el abono que la paga se leía como "devolución de un comercio". | Si el abono casa con una regla de pago a deuda, es el pago de esa misma tarjeta: interno, porque ya está registrado en la cuenta de donde salió. |

@@ -168,12 +168,42 @@
         '<td class="num pos">' + M(r.savings) + '</td></tr>';
     }).join('');
 
+    /* Lo que tienes contra lo que deben. Los saldos los capturas tú porque el
+       banco es la única fuente real: la app no los inventa de los movimientos. */
+    var caja = E.cashPosition(state, mKey);
+    var cajaRows = caja.rows.map(function (r) {
+      return '<tr><td>' + esc(r.short || r.name) + '<br><span class="xs mut">' + esc(r.ownerName) +
+        (r.capturedAt ? ' · capturado el ' + esc(r.capturedAt) : (r.balance != null ? ' · saldo de arranque' : '')) + '</span></td>' +
+        '<td class="num"><input type="number" class="cashBal" data-cash="' + attr(r.id) + '" step="0.01" placeholder="sin dato" ' +
+          'value="' + (r.balance != null ? r.balance : '') + '" style="width:110px;text-align:right"></td></tr>';
+    }).join('');
+
+    var cajaCard = '<div class="card"><h2>Lo que tienes contra lo que deben' +
+      '<span class="mut sm">captura el saldo que diga el banco; vacío = sin dato</span></h2>' +
+      '<div class="tiles" style="margin:0 0 .7rem">' +
+        '<div class="tile"><div class="lab">En tus cuentas</div><div class="val">' + M(caja.total) + '</div>' +
+          '<div class="hint">' + (caja.unknown ? caja.unknown + ' cuenta(s) sin saldo capturado' : 'todas capturadas') + '</div></div>' +
+        '<div class="tile"><div class="lab">Deuda del hogar</div><div class="val neg">' + M(caja.debt) + '</div><div class="hint">suma de las dos columnas</div></div>' +
+        '<div class="tile ' + (caja.net < 0 ? 'alarm' : '') + '"><div class="lab">Neto</div><div class="val ' + U.cls(caja.net) + '">' + U.signed(caja.net) + '</div>' +
+          '<div class="hint">lo que tienes menos lo que deben</div></div>' +
+        '<div class="tile"><div class="lab">Colchón de un mes</div><div class="val">' + M(caja.cushion) + '</div>' +
+          '<div class="hint">' + (caja.total >= caja.cushion ? 'lo tienes cubierto' : 'te faltan ' + M(E.r2(caja.cushion - caja.total))) + '</div></div>' +
+      '</div>' +
+      '<div class="tscroll"><table><thead><tr><th>Cuenta</th><th class="num">Saldo</th></tr></thead><tbody>' + cajaRows + '</tbody></table></div>' +
+      (caja.free > 0 && caja.costliest
+        ? '<div class="hint-box">Pasando el colchón te sobran <b>' + M(caja.free) + '</b>. Parados te cuestan <b>' + M(caja.idleCost) +
+          ' al año</b> en interés de ' + esc(caja.costliest.name.split('·')[0].trim()) + ' (' + caja.costliest.apr.toFixed(2) +
+          '%): ninguna cuenta de ahorro paga esa tasa.</div>'
+        : '<div class="hint-box">Primero el colchón de un mes, después abonos extra. Sin colchón, el primer imprevisto vuelve a la tarjeta.</div>') +
+      '</div>';
+
     /* Resumen del hogar: la deuda es una sola aunque esté en dos nombres. */
     var porDueno = Object.keys(CFG.OWNERS).filter(function (k) { return hogar.byOwner[k] > 0; })
       .map(function (k) { return esc(CFG.OWNERS[k]) + ': <b>' + M(hogar.byOwner[k]) + '</b>'; }).join(' · ');
 
     var sim = state.__whatIf;
-    return '<div class="card"><h2>Deuda del hogar' +
+    return cajaCard +
+      '<div class="card"><h2>Deuda del hogar' +
       '<span class="mut sm">' + (hogar.change == null ? 'aún no hay mes anterior para comparar'
         : hogar.change > 0.01 ? 'subió ' + M(hogar.change) + ' este mes'
         : hogar.change < -0.01 ? 'bajó ' + M(-hogar.change) + ' este mes' : 'igual que el mes pasado') + '</span></h2>' +

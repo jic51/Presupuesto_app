@@ -28,6 +28,10 @@
       planOverrides: { global: {}, months: {} },
       debtOverrides: {},
       debtSnapshots: [],
+      /* Saldo de las cuentas de efectivo: { macu_mm: {balance, at} }.
+         No se calcula de los movimientos porque nunca vas a capturar TODO:
+         el saldo lo dice el banco y tú lo recapturas cuando quieras. */
+      cashBalances: {},
       fundOverrides: {},
       trash: []
     };
@@ -57,6 +61,17 @@
     });
     out.transactions = (s.transactions || []).map(function (t) { return normalizeTx(t, legacy); }).filter(Boolean);
     out.debtSnapshots = (s.debtSnapshots || []).filter(function (x) { return x && x.debtId && x.month; });
+    out.cashBalances = Object.assign({}, s.cashBalances || {});
+    /* Los traspasos "TO L01" se importaron como pago a la Visa cuando el Loan
+       0001 todavía no existía en el plan. No se reasignan solos: en MACU el 01
+       es el ID de las dos deudas, así que la app los MARCA para que los revises
+       tú. Mover dinero de una deuda a otra sin estar seguro es peor que dejarlo. */
+    out.transactions.forEach(function (t) {
+      if (t.subId === '10.1' && /\bL0?1\b/i.test(t.merchant || '')) {
+        t.needsReview = true;
+        warnings.push('El traspaso "' + t.merchant + '" está como pago a la Visa. Revísalo: en MACU el "01" también es el Loan 0001, que ahora sí está en el plan (10.8).');
+      }
+    });
     out.trash = s.trash || [];
     return out;
   }

@@ -154,8 +154,12 @@
     /* ---- 8 HOGAR, ROPA Y PERSONAL ---- */
     R(/\b(credit\s*first|cfna)\b/i, '10.6', 1, 'pago a Credit First'),
     R(/\bhome\s*banking\s*transfer\s*to\s*loan\s*0?2\b/i, '10.2'),
-    R(/\bhome\s*banking\s*transfer\s*to\s*loan\s*0?1\b/i, '10.1'),
-    R(/\btransfer\s+S\d+\s+TO\s+L0?1\b/i, '10.1'),
+    /* OJO: en MACU "01" es a la vez el ID de tu Visa y el del Loan 0001, así
+       que un traspaso "TO L01" puede ser a cualquiera de las dos. La app no lo
+       adivina: lo deja a media confianza con la pregunta, para que lo digas tú
+       una vez y quede aprendido. */
+    R(/\bhome\s*banking\s*transfer\s*to\s*loan\s*0?1\b/i, '10.8', 0.5, '¿este pago fue al Loan 0001 o a la Visa (también ID 01)?'),
+    R(/\btransfer\s+S\d+\s+TO\s+L0?1\b/i, '10.8', 0.5, '¿este pago fue al Loan 0001 o a la Visa (también ID 01)?'),
     R(/\btransfer\s+S\d+\s+TO\s+L0?2\b/i, '10.2'),
     R(/\btransfer\s+S\d+\s+TO\s+L(0?4|40)\b/i, '10.3'),
     R(/\b(withdrawal\s+at\s+atm|atm\s*withdrawal|cash\s*withdrawal)\b/i, '9.5', 0.7, 'retiro de efectivo — falta decir en qué se fue'),
@@ -219,6 +223,12 @@
     /* 3. Un abono en la tarjeta que no es pago: devolución de un comercio. */
     if (isCardFile && isCredit) {
       var ref = firstMatch(desc);
+      /* Si el abono case con una regla de PAGO a deuda, es el pago de esta
+         misma tarjeta visto desde su estado: ya lo registraste en la cuenta de
+         donde salió el dinero. Contarlo aquí sería pagar dos veces. */
+      if (ref && /^10\./.test(ref.subId)) {
+        return done(null, 1, 'Interno: el pago de esta tarjeta ya está en la cuenta que lo hizo', true);
+      }
       if (ref && ref.subId.indexOf('1.') === 0) {
         return done(ref.subId, 0.6, 'depósito identificado', false);   /* un ingreso no es devolución */
       }

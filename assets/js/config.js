@@ -24,9 +24,11 @@
      Es la corrección central: comprar con tarjeta es endeudarse, no gastar.
      -------------------------------------------------------------------------- */
   var ACCOUNTS = [
-    { id: 'macu_checking', name: 'Débito MACU · Checking ID 50', short: 'Débito MACU',  affectsDebt: null, owner: 'yo' },
-    { id: 'macu_savings',  name: 'Primary Savings MACU · ID 01', short: 'Ahorro MACU',  affectsDebt: null, owner: 'yo' },
-    { id: 'macu_mm',       name: 'Money Market MACU · ID 20',    short: 'Money Market', affectsDebt: null, owner: 'yo' },
+    /* balance = saldo que me diste el 17-dic-2026. Es el punto de partida:
+       en la app lo puedes recapturar cuando quieras, no se queda viejo. */
+    { id: 'macu_checking', name: 'Débito MACU · Checking ID 50', short: 'Débito MACU',  affectsDebt: null, owner: 'yo', balance: 533.90 },
+    { id: 'macu_savings',  name: 'Primary Savings MACU · ID 01', short: 'Ahorro MACU',  affectsDebt: null, owner: 'yo', balance: null },
+    { id: 'macu_mm',       name: 'Money Market MACU · ID 20',    short: 'Money Market', affectsDebt: null, owner: 'yo', balance: 2316.73 },
     { id: 'macu_visa',     name: 'Visa Platinum MACU',           short: 'Visa MACU',    affectsDebt: 'visa_macu', owner: 'yo' },
     { id: 'apple_card',    name: 'Apple Card · GS Bank',         short: 'Apple Card',   affectsDebt: 'apple_card', owner: 'yo' },
     /* La casa son dos personas: la app tiene que poder decir de quién salió
@@ -48,25 +50,30 @@
     { id: 'loan_02',   name: 'Signature Loan MACU · ID 02', short: 'Signature Loan', kind: 'loan',
       apr: 13.49, minPayment: 340.82, balance: 4348.41, priority: 1, payCatId: '10.2', owner: 'yo' },
     { id: 'visa_macu', name: 'Rewards Visa Platinum MACU · ID 01', short: 'Visa Platinum', kind: 'card',
-      apr: 12.74, minPayment: 226.00, balance: 9040.42, priority: 2, payCatId: '10.1', owner: 'yo',
-      limit: 2000,
-      limitNote: 'El estado de feb-2025 dice cupo $2,000.00. Un saldo de $9,040.42 no cabe en ese cupo: o te lo subieron después, o ese saldo viene de otra tarjeta. Captura el cupo que diga tu estado más reciente.' },
+      apr: 12.74, minPayment: 226.00, balance: 9234.68, priority: 2, payCatId: '10.1', owner: 'yo',
+      limit: 15500 },
+    /* En tus estados hay traspasos "TO L01" que la app mandaba al pago de la
+       Visa (que también es ID 01, pero de tarjeta). Son dos deudas distintas. */
+    { id: 'loan_01',   name: 'Loan MACU · ID 01', short: 'Loan 01', kind: 'loan',
+      apr: null, minPayment: null, balance: 6627.02, priority: 3, payCatId: '10.8', owner: 'yo',
+      needsInput: true,
+      note: 'Saldo capturado el 17-dic-2026. Falta su APR y su pago mínimo: míralos en tu estado de MACU y captúralos, porque sin la tasa no entra en el orden de avalancha.' },
     { id: 'auto_40',   name: 'Auto Hyundai Santa Fe MACU · ID 40', short: 'Auto Santa Fe', kind: 'loan',
-      apr: 6.24, minPayment: 312.33, balance: 7949.26, priority: 4, payCatId: '10.3', owner: 'yo' },
+      apr: 6.24, minPayment: 312.33, balance: 7676.34, priority: 5, payCatId: '10.3', owner: 'yo' },
     { id: 'apple_card',name: 'Apple Card · GS Bank', short: 'Apple Card', kind: 'card',
-      apr: null, minPayment: 173.00, balance: null, priority: 3, payCatId: '10.4',
+      apr: null, minPayment: 173.00, balance: null, priority: 4, payCatId: '10.4',
       needsInput: true,
       note: 'En los estados de cuenta solo se ven los pagos ($143–$208/mes). Falta el saldo y el APR reales: entra a tu Apple Card y captúralos. Mientras tanto se reserva $173/mes de tu flujo pero NO se proyecta su amortización.',
       owner: 'yo' },
     /* Aparece en tus estados desde 2024 y nunca estuvo en el plan. */
     { id: 'cfna',      name: 'Credit First · CFNA', short: 'Credit First', kind: 'card',
-      apr: null, minPayment: null, balance: null, priority: 5, payCatId: '10.6',
+      apr: null, minPayment: null, balance: null, priority: 6, payCatId: '10.6',
       needsInput: true, owner: 'yo',
       note: 'En tus estados salen pagos de $100 a $1,000 (CFNA PYMT) desde 2024, pero nunca estuvo en el plan. Falta su saldo, su cupo y su APR: entra a tu cuenta de Credit First y captúralos.' },
     /* La tarjeta de tu esposa: en cero, y por eso estás comprando con ella.
        Que esté en cero no la hace gratis — la deuda de la casa es la suma. */
     { id: 'esposa_card', name: 'Tarjeta de crédito de mi esposa', short: 'Tarjeta esposa', kind: 'card',
-      apr: null, minPayment: null, balance: 0, priority: 6, payCatId: '10.7',
+      apr: null, minPayment: null, balance: 0, priority: 7, payCatId: '10.7',
       needsInput: true, owner: 'esposa', limit: null,
       note: 'Dijiste que está en $0 y que empezaste a usarla para que tu Visa no siga subiendo. Captura su cupo y su APR: si su APR es más alto que el de la Visa, mover el gasto ahí sale más caro, no más barato.' }
   ];
@@ -190,13 +197,14 @@
     ]},
 
     { id: '10', title: 'PAGOS A DEUDA', kind: 'debt', items: [
-      { id: '10.1', name: 'Pago Visa Platinum MACU', hint: '12.74% APR · mín $226', kind: 'debt', debtId: 'visa_macu' },
+      { id: '10.1', name: 'Pago Visa Platinum MACU', hint: '12.74% APR · mín $226 · cupo $15,500', kind: 'debt', debtId: 'visa_macu' },
       { id: '10.2', name: 'Pago Signature Loan MACU', hint: '13.49% APR · mín $340.82', kind: 'debt', debtId: 'loan_02' },
       { id: '10.3', name: 'Pago Auto Hyundai Santa Fe', hint: '6.24% APR · mín $312.33', kind: 'debt', debtId: 'auto_40' },
       { id: '10.4', name: 'Pago Apple Card', hint: 'GS Bank · falta saldo y APR', kind: 'debt', debtId: 'apple_card' },
       { id: '10.5', name: 'Abono extraordinario a deuda', hint: 'Taxes, ventas, cheque extra de 5.ª semana', kind: 'debt', debtId: null, extra: true },
       { id: '10.6', name: 'Pago Credit First (CFNA)', hint: 'Aparece en tus estados desde 2024; falta saldo y APR', kind: 'debt', debtId: 'cfna' },
-      { id: '10.7', name: 'Pago tarjeta de mi esposa', hint: 'Está en $0 hoy; lo que compres ahí hay que pagarlo igual', kind: 'debt', debtId: 'esposa_card' }
+      { id: '10.7', name: 'Pago tarjeta de mi esposa', hint: 'Está en $0 hoy; lo que compres ahí hay que pagarlo igual', kind: 'debt', debtId: 'esposa_card' },
+      { id: '10.8', name: 'Pago Loan MACU ID 01', hint: 'Los traspasos "TO L01" de tus estados · falta su APR', kind: 'debt', debtId: 'loan_01' }
     ]},
 
     { id: '11', title: 'AHORRO Y FONDOS', kind: 'saving', items: [

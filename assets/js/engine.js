@@ -697,6 +697,44 @@
      ALERTAS — lo que el tablero debe gritar
      ======================================================================== */
   /* ---------------------------------------------------------------
+     EFECTIVO CONTRA DEUDA
+     El saldo de las cuentas no se deduce de los movimientos (nunca vas a
+     capturar absolutamente todo): lo dice el banco y tú lo recapturas. Lo
+     que sí hace la app es ponerlo frente a la deuda, porque tener dinero
+     quieto al 1% mientras debes al 12.74% cuesta dinero cada mes.
+     --------------------------------------------------------------- */
+  function cashPosition(state, mKey) {
+    var ov = state.cashBalances || {};
+    var rows = CFG.ACCOUNTS.filter(function (a) { return !a.affectsDebt; }).map(function (a) {
+      var o = ov[a.id] || {};
+      var bal = o.balance != null ? Number(o.balance) : (a.balance != null ? a.balance : null);
+      return { id: a.id, name: a.name, short: a.short, owner: a.owner || 'yo',
+               ownerName: (CFG.OWNERS || {})[a.owner || 'yo'] || 'Yo',
+               balance: bal == null ? null : r2(bal),
+               capturedAt: o.at || null, fromYou: o.balance != null };
+    });
+    var known = rows.filter(function (r) { return r.balance != null; });
+    var total = r2(sum(known, function (r) { return r.balance; }));
+    var deuda = householdDebt(state, mKey);
+    var cf = cashflow(state, mKey);
+    /* Colchón mínimo: un mes de gasto operativo al tope + los mínimos de deuda.
+       Lo que pase de ahí es dinero parado que podría estar matando interés. */
+    var colchon = r2(cf.plan.operatingMax + cf.plan.debtMin);
+    var cara = deuda.rows.filter(function (d) { return d.apr != null && d.balance > 0; })
+      .sort(function (a, b) { return b.apr - a.apr; })[0] || null;
+    var libre = r2(total - colchon);
+    return {
+      rows: rows, total: total, byAccount: known.length, unknown: rows.length - known.length,
+      debt: deuda.total, net: r2(total - deuda.total),
+      cushion: colchon, free: libre > 0 ? libre : 0,
+      costliest: cara,
+      /* Lo que te cuesta al año dejar ese excedente parado, a la tasa de tu
+         deuda más cara. No es una proyección: es la tasa que ya estás pagando. */
+      idleCost: (cara && libre > 0) ? r2(libre * cara.apr / 100) : 0
+    };
+  }
+
+  /* ---------------------------------------------------------------
      QUIÉN PUSO Y QUIÉN GASTÓ
      Cada cuenta tiene dueño: tuya, de ella, o la conjunta. Con eso se puede
      ver de dónde salió el dinero del mes sin inventar nada: lo dice la
@@ -831,6 +869,31 @@
               ' y subió ' + subieron.map(function (r) { return r.name.split('·')[0].trim() + ' (+' + money(r.change) + ')'; }).join(', ') +
               '. En total siguen debiendo ' + money(hog.total) + '. Mover el gasto a otra tarjeta solo cambia a quién le deben.' });
     }
+    /* Una deuda con saldo pero sin tasa no se puede ordenar ni proyectar:
+       no es un detalle, es lo que decide a cuál le pegas primero. */
+    hog.rows.forEach(function (r) {
+      if (!esHistorico && r.balance > 0 && r.apr == null) {
+        out.push({ level: 'warn', title: 'Falta el APR de ' + r.name.split('·')[0].trim(),
+          text: 'Tiene saldo de ' + money(r.balance) + ' pero sin la tasa no entra en el orden de avalancha: ' +
+                'la app no puede saber si conviene pagarla antes que la Visa (12.74%). Míralo en tu estado y captúralo.' });
+      }
+    });
+
+    var caja = cashPosition(state, mKey);
+    if (!esHistorico && caja.total != null && caja.total < caja.cushion) {
+      out.push({ level: 'warn', title: 'Tu colchón no llega a un mes',
+        text: 'Entre tus cuentas tienes ' + money(caja.total) + ' y un mes completo (gastos al tope + mínimos de deuda) cuesta ' +
+              money(caja.cushion) + '. Te falta ' + money(r2(caja.cushion - caja.total)) +
+              ' para cubrir un mes sin tocar la tarjeta. Por eso cualquier imprevisto termina en la Visa.' });
+    }
+    if (!esHistorico && caja.free > 100 && caja.costliest) {
+      out.push({ level: 'warn', title: money(caja.free) + ' parados mientras pagas ' + caja.costliest.apr.toFixed(2) + '% de interés',
+        text: 'Tienes ' + money(caja.total) + ' en tus cuentas. Dejando ' + money(caja.cushion) +
+              ' de colchón (un mes completo de gastos y mínimos), sobran ' + money(caja.free) +
+              '. Ahí quietos te cuestan ' + money(caja.idleCost) + ' al año en interés de ' +
+              caja.costliest.name.split('·')[0].trim() + ', porque ninguna cuenta de ahorro te paga eso.' });
+    }
+
     hog.rows.forEach(function (r) {
       if (r.overLimit) {
         out.push({ level: 'danger', title: r.name.split('·')[0].trim() + ': el saldo no cabe en el cupo',
@@ -893,7 +956,7 @@
     fundMonthly: fundMonthly, fundsTotalMonthly: fundsTotalMonthly, fundsState: fundsState,
     rollup: rollup, cashflow: cashflow, amortize: amortize, whatIf: whatIf,
     trailing: trailing, cutPlan: cutPlan, merchantReport: merchantReport, fuelReport: fuelReport,
-    householdDebt: householdDebt, ownerSplit: ownerSplit, alerts: alerts
+    householdDebt: householdDebt, cashPosition: cashPosition, ownerSplit: ownerSplit, alerts: alerts
   };
 
   root.FinEngine = API;

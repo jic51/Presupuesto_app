@@ -312,7 +312,7 @@ console.log('\n── Deuda del hogar: cupos y columnas');
 
   var h = E.householdDebt(st, '2026-12');
   var visa = h.rows.filter(function (r) { return r.id === 'visa_macu'; })[0];
-  ok(visa.limit === 2000 && visa.used === 75, 'calcula el porcentaje del cupo usado');
+  ok(visa.limit === 15500 && visa.used === 9.68, 'calcula el porcentaje del cupo usado');
   ok(visa.change === -300, 'y cuánto bajó contra el mes pasado');
   ok(h.byOwner.esposa === 600, 'separa la deuda por dueño: la tarjeta de ella va en su columna');
   ok(h.byOwner.yo === E.r2(h.total - 600), 'y el resto queda en la tuya');
@@ -322,12 +322,15 @@ console.log('\n── Deuda del hogar: cupos y columnas');
   var al = E.alerts(st, '2026-12');
   ok(al.some(function (a) { return /solo cambió de tarjeta/.test(a.title); }),
      'avisa que pasar el gasto a la tarjeta de ella no bajó la deuda');
-  ok(al.some(function (a) { return /75% del cupo/.test(a.title); }), 'y que va arriba del 30% del cupo');
+  var st30 = S.emptyState();
+  st30.debtOverrides = { visa_macu: { balance: 9234.68 } };
+  ok(E.alerts(st30, '2026-12').some(function (a) { return /59.58% del cupo/.test(a.title); }),
+     'y avisa cuando el uso del cupo pasa del 30%');
 
   var st2 = S.emptyState();
-  st2.debtOverrides = { visa_macu: { balance: 9040.42 } };
+  st2.debtOverrides = { visa_macu: { balance: 16000 } };
   ok(E.alerts(st2, CFG.PLAN.startMonth).some(function (a) { return /no cabe en el cupo/.test(a.title); }),
-     'un saldo de $9,040 en un cupo de $2,000 se marca como dato imposible');
+     'un saldo mayor que el cupo se marca como dato imposible');
 })();
 
 console.log('\n── Quién puso y quién gastó');
@@ -367,6 +370,31 @@ console.log('\n── Gasolina: precio por galón');
   ok(f.totalSpent === 119.96, 'el gasto total incluye la carga sin galones');
   ok(f.months[0].spent === 119.96 && f.months[0].ppg === 3.75,
      'pero el $/galón del mes NO la cuenta: si no hay galones no hay precio');
+})();
+
+console.log('\n── Efectivo contra deuda');
+(function () {
+  var st = S.emptyState();
+  var c = E.cashPosition(st, CFG.PLAN.startMonth);
+  ok(c.total === 2850.63, 'suma los saldos capturados de las cuentas (checking + money market)');
+  ok(c.net === E.r2(c.total - c.debt), 'el neto es lo que tienes menos lo que deben');
+  ok(c.free === 0 && c.total < c.cushion, 'hoy no hay excedente: no alcanza ni para un mes');
+  ok(E.alerts(st, CFG.PLAN.startMonth).some(function (a) { return /colchón no llega a un mes/.test(a.title); }),
+     'y la app lo dice en vez de felicitarte por tener ahorros');
+
+  /* Con dinero de sobra el aviso cambia de sentido: deja de ser colchón y
+     empieza a costar interés. */
+  var rico = S.emptyState();
+  rico.cashBalances = { macu_mm: { balance: 12000, at: '2026-12-17' } };
+  var c2 = E.cashPosition(rico, CFG.PLAN.startMonth);
+  ok(c2.free > 0 && c2.idleCost > 0, 'si sobra sobre el colchón, calcula lo que cuesta tenerlo parado');
+  ok(c2.costliest.apr === 13.49, 'y lo mide contra tu deuda más cara, no contra la primera');
+  ok(E.alerts(rico, CFG.PLAN.startMonth).some(function (a) { return /parados mientras pagas/.test(a.title); }),
+     'con excedente el aviso es el contrario');
+
+  var sinApr = S.emptyState();
+  ok(E.alerts(sinApr, CFG.PLAN.startMonth).some(function (a) { return /Falta el APR de Loan MACU/.test(a.title); }),
+     'una deuda con saldo pero sin tasa se reclama: sin APR no hay orden de pago');
 })();
 
 console.log('\n' + '═'.repeat(60));
