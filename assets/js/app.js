@@ -745,6 +745,27 @@
     if (ev.key === 'ArrowRight') step(1);
   });
 
+  /* El encabezado y las pestañas cambian de alto según el ancho de la pantalla
+     (los botones se acomodan en dos renglones). Se miden de verdad en vez de
+     adivinar un número fijo, para que lo pegajoso quede justo debajo. */
+  function measureSticky() {
+    var h = document.querySelector('header');
+    var t = document.querySelector('.tabs');
+    if (!h || !t) return;
+    var hh = Math.round(h.getBoundingClientRect().height);
+    var th = Math.round(t.getBoundingClientRect().height);
+    var st = document.documentElement.style;
+    st.setProperty('--hdr-h', hh + 'px');
+    st.setProperty('--stick-top', (hh + th) + 'px');
+  }
+  window.addEventListener('resize', measureSticky);
+  if (window.ResizeObserver) {
+    var ro = new ResizeObserver(measureSticky);
+    ro.observe(document.querySelector('header'));
+    ro.observe(document.querySelector('.tabs'));
+  }
+
   render();
+  measureSticky();
   root.__FIN = { state: state, render: render, E: E, get active() { return active; }, set active(v) { active = v; } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

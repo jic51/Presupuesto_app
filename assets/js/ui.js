@@ -242,7 +242,7 @@
 
     return '<div class="card"><h2>Plan contra real — ' + esc(E.monthLabelLong(mKey)) +
       '<span class="mut sm">' + ro.weeks + ' semanas · toca un monto real para ver los comercios</span></h2>' +
-      '<div class="tscroll"><table><thead><tr>' +
+      '<div class="tscroll stickhead"><table><thead><tr>' +
       '<th>Categoría / sub-ítem</th><th>Detalle</th><th class="num">Mín. plan</th><th class="num">Máx. plan</th>' +
       '<th class="num">Real</th><th class="num">Diferencia</th><th>Estado</th>' +
       '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div></div>';

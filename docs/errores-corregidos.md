@@ -151,3 +151,10 @@ cada semestre— salió otra tanda:
 | 56 | El **Loan MACU ID 01** ($6,627.02) no existía en el plan, y sus traspasos `TO L01` se contaban como pago a la Visa. | Deuda nueva con su categoría `10.8`. Los traspasos `TO L01` ya no se adivinan: en MACU el 01 es el ID de la Visa **y** el del Loan 0001, así que entran a media confianza con la pregunta. Los movimientos ya importados se marcan para revisión en vez de moverse solos. |
 | 57 | Una deuda con saldo pero sin APR entraba al final del orden de pago sin decir nada, como si su tasa fuera 0 %. | Aviso propio: sin tasa no se puede saber a cuál pegarle primero. |
 | 58 | En el estado de la tarjeta, el abono que la paga se leía como "devolución de un comercio". | Si el abono casa con una regla de pago a deuda, es el pago de esa misma tarjeta: interno, porque ya está registrado en la cuenta de donde salió. |
+
+## Sexta ronda: lo que se ve mientras te mueves
+
+| # | Lo que fallaba | Corrección |
+|---|---|---|
+| 59 | Al bajar en la tabla "Plan contra real" se perdían los títulos de las columnas: cada número quedaba sin saber si era mínimo, máximo, real o diferencia. | El renglón de títulos de **esa** tabla se queda pegado debajo del encabezado y las pestañas. Solo esa: las tablas cortas de arriba y de abajo siguen igual. |
+| 60 | Para cambiar de sección había que subir hasta arriba. | Las pestañas se quedan pegadas debajo del encabezado. El alto del encabezado se mide de verdad (en el teléfono los botones se acomodan en dos renglones y mide el doble), así que nada queda tapado ni flotando. |
