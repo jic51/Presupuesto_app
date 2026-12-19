@@ -413,6 +413,12 @@
   function avalancheOrder(a, b) {
     var aa = a.apr == null ? -1 : a.apr, bb = b.apr == null ? -1 : b.apr;
     if (aa !== bb) return bb - aa;
+    /* Empate de tasa (tu Visa y el loan conjunto están los dos en 12.740%):
+       primero la tarjeta. El préstamo se amortiza solo y su saldo nada más
+       baja; la tarjeta es revolvente, puede volver a subir y además es la que
+       te mide el buró por uso de cupo. A igual interés, pagarla rinde más. */
+    var ta = a.kind === 'card' ? 0 : 1, tb = b.kind === 'card' ? 0 : 1;
+    if (ta !== tb) return ta - tb;
     return a.priority - b.priority;
   }
 

@@ -389,7 +389,7 @@ console.log('\n── Efectivo contra deuda');
 (function () {
   var st = S.emptyState();
   var c = E.cashPosition(st, CFG.PLAN.startMonth);
-  ok(c.total === 2950.63, 'suma los saldos capturados de las cuentas (checking + money market)');
+  ok(c.total === 2582.68, 'suma los saldos capturados de las cuentas (checking + money market)');
   ok(c.net === E.r2(c.total - c.debt), 'el neto es lo que tienes menos lo que deben');
   ok(c.free === 0 && c.total < c.cushion, 'hoy no hay excedente: no alcanza ni para un mes');
   ok(E.alerts(st, CFG.PLAN.startMonth).some(function (a) { return /colchón no llega a un mes/.test(a.title); }),
@@ -405,9 +405,13 @@ console.log('\n── Efectivo contra deuda');
   ok(E.alerts(rico, CFG.PLAN.startMonth).some(function (a) { return /parados mientras pagas/.test(a.title); }),
      'con excedente el aviso es el contrario');
 
+  /* Ya no hay ninguna deuda así por defecto; se fabrica una para probar el aviso. */
   var sinApr = S.emptyState();
-  ok(E.alerts(sinApr, CFG.PLAN.startMonth).some(function (a) { return /Falta el APR de Signature Loan MACU/.test(a.title); }),
+  sinApr.debtOverrides.apple_card = { balance: 1200, apr: null };
+  ok(E.alerts(sinApr, CFG.PLAN.startMonth).some(function (a) { return /Falta el APR de Apple Card/.test(a.title); }),
      'una deuda con saldo pero sin tasa se reclama: sin APR no hay orden de pago');
+  ok(!E.alerts(S.emptyState(), CFG.PLAN.startMonth).some(function (a) { return /Falta el APR/.test(a.title); }),
+     'y con los datos reales ya no falta ninguna tasa');
 })();
 
 console.log('\n── Auditoría: de dónde sale el ingreso');
@@ -436,6 +440,25 @@ console.log('\n── Auditoría: de dónde sale el ingreso');
   var conRenta = S.emptyState();
   conRenta.transactions.push(S.normalizeTx({ date: '2026-12-02', type: 'expense', amount: 1235, subId: '2.1', merchant: 'SUMMERWOOD', account: 'macu_checking' }));
   ok(E.audit(conRenta, '2026-12').renta.hay === true, 'y no lo dice cuando la renta sí está');
+})();
+
+group('Empate de tasa: la tarjeta antes que el préstamo');
+(function () {
+  /* Caso real: la Visa y el Signature Loan conjunto están los dos en 12.740%. */
+  ok(CFG.debtById.visa_macu.apr === CFG.debtById.loan_01.apr, 'las dos tasas son iguales en los datos reales');
+  var s = blank();
+  var a = E.amortize(s, { months: 60, basis: 'best', extraPerMonth: 500 });
+  var extra = null;
+  a.schedule.some(function (r) {
+    Object.keys(r.lines).forEach(function (k) {
+      if (!extra && E.r2(r.lines[k].payment - E.minPay(s, k)) > 0.01) extra = k;
+    });
+    return !!extra;
+  });
+  ok(extra === 'loan_02', 'el abono extra arranca por la tasa más alta (13.49%)', extra);
+  ok(E.monthDiff(a.payoff.visa_macu, a.payoff.loan_01) > 0,
+     'y entre las dos del 12.74% se liquida primero la Visa, no el préstamo',
+     { visa: a.payoff.visa_macu, loan: a.payoff.loan_01 });
 })();
 
 console.log('\n' + '═'.repeat(60));

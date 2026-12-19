@@ -14,7 +14,7 @@ defecto de `assets/js/config.js`; dentro de la app se recapturan cuando cambien.
 | Rewards Visa Platinum · L0001 | 6179 (Jose) | $9,416.88 | $15,500.00 | 12.74 % | $226.00 | 31 |
 | Signature Loan · L0002 | 6179 (Jose) | $4,052.59 | — | 13.49 % | $340.82 | 24 |
 | Auto Hyundai Santa Fe 2018 · L0040 | 6179 (Jose) | $7,676.34 | — | 6.24 % | $312.33 | 5 |
-| Signature Loan · L0001 | **6041 (conjunta)** | $6,337.47 | — | *falta* | $370.51 | 20 |
+| Signature Loan · L0001 | **6041 (conjunta)** | $6,337.47 | — | 12.74 % | $370.51 | 20 |
 | **Total capturado** | | **$27,483.28** | | | **$1,249.66** | |
 | Apple Card · GS Bank | *falta capturar* | *falta* | *falta* | ~$173.00 |
 | Credit First · CFNA | *falta capturar* | *falta* | *falta* | *falta* |
@@ -23,9 +23,9 @@ defecto de `assets/js/config.js`; dentro de la app se recapturan cuando cambien.
 | Cuenta | Saldo |
 |---|---:|
 | Money Market J&A · S0020 (conjunta) | $2,416.73 |
-| My Checking · S0050 | $533.90 |
+| MyFree Checking · S0050 | $165.95 |
 | Primary Savings · S0001 | $0.00 |
-| **Efectivo disponible** | **$2,950.63** |
+| **Efectivo disponible** | **$2,582.68** |
 
 El **"L01"** de los traspasos queda resuelto: el L0001 de la membresía 6179 es la
 Visa. El otro Signature Loan vive bajo la membresía conjunta 6041, que nunca
@@ -34,9 +34,13 @@ puede ser un pago a la tarjeta.
 
 Dos cosas que saltan al ponerlo junto:
 
-- **El neto es −$24,532.65.** Por cada dólar que tienen, deben más de ocho.
+- **El neto es −$24,900.60.** Por cada dólar que tienen, deben casi diez.
+- **La Visa y el loan conjunto tienen la misma tasa (12.740 %).** En empate, el
+  plan ataca primero la tarjeta: el préstamo se amortiza solo y su saldo solo
+  baja, mientras que la tarjeta es revolvente, puede volver a subir y además es
+  la que mide el buró por uso de cupo.
 - **El colchón no llega a un mes.** Un mes completo (gasto operativo al tope +
-  mínimos de deuda) cuesta $4,424.35, y hay $2,950.63. Faltan $1,473.72. Por eso
+  mínimos de deuda) cuesta $4,424.35, y hay $2,582.68. Faltan $1,841.67. Por eso
   cualquier imprevisto termina en la Visa: no hay de dónde más.
 - **El uso del cupo de la Visa es 60.75 %.** Ya no es el dato imposible de antes
   ($9,040 en un cupo de $2,000), pero sigue muy arriba del 30 % que el buró

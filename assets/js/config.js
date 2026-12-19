@@ -27,7 +27,7 @@
     /* balance = saldo que me diste el 19-dic-2026 (pantalla de MACU). Es el
        punto de partida:
        en la app lo puedes recapturar cuando quieras, no se queda viejo. */
-    { id: 'macu_checking', name: 'Débito MACU · Checking ID 50', short: 'Débito MACU',  affectsDebt: null, owner: 'yo', balance: 533.90 },
+    { id: 'macu_checking', name: 'Débito MACU · Checking ID 50', short: 'Débito MACU',  affectsDebt: null, owner: 'yo', balance: 165.95 },
     { id: 'macu_savings',  name: 'Primary Savings MACU · ID 01', short: 'Ahorro MACU',  affectsDebt: null, owner: 'yo', balance: 0 },
     /* Money Market J&A = Jose & Antonella: es de los dos, no tuya sola. */
     { id: 'macu_mm',       name: 'Money Market J&A MACU · ID 20', short: 'Money Market', affectsDebt: null, owner: 'conjunta', balance: 2416.73 },
@@ -57,9 +57,8 @@
     /* Va bajo OTRA membresía (6041) y es conjunta: por eso nunca aparece en
        tus estados de la 6179. El "L01" de tus traspasos es la Visa, no esto. */
     { id: 'loan_01',   name: 'Signature Loan MACU · 6041 ID 01', short: 'Loan conjunto', kind: 'loan',
-      apr: null, minPayment: 370.51, balance: 6337.47, priority: 3, payCatId: '10.8', owner: 'conjunta',
-      needsInput: true, dueDay: 20,
-      note: 'Saldo y mínimo del 19-dic-2026. Falta solo el APR: ábrelo en MACU (Loan Details) y captúralo, porque sin la tasa no entra en el orden de avalancha y se paga al final.' },
+      apr: 12.74, minPayment: 370.51, balance: 6337.47, priority: 3, payCatId: '10.8', owner: 'conjunta',
+      dueDay: 20, openedAt: '2026-07-31' },
     { id: 'auto_40',   name: 'Auto Hyundai Santa Fe MACU · ID 40', short: 'Auto Santa Fe', kind: 'loan',
       apr: 6.24, minPayment: 312.33, balance: 7676.34, priority: 5, payCatId: '10.3', owner: 'yo', dueDay: 5 },
     { id: 'apple_card',name: 'Apple Card · GS Bank', short: 'Apple Card', kind: 'card',
