@@ -88,7 +88,7 @@ assets/js/storage.js    persistencia, migración desde la versión anterior, imp
 assets/js/ui.js         pestañas Hoy y Mes
 assets/js/ui-plan.js    pestañas Deudas, Plan e Histórico + gráfica
 assets/js/app.js        estado, eventos y arranque
-tests/                  277 pruebas que corren en Node, sin navegador
+tests/                  287 pruebas que corren en Node, sin navegador
 docs/                   diagnóstico financiero y lista de errores corregidos
 ```
 
@@ -152,9 +152,19 @@ el selector de meses hacia atrás hasta tu movimiento más antiguo. Esos meses s
 Botón **Nube**. Usa *tu* proyecto de Firebase en el plan gratuito: la app no tiene
 servidor propio ni cuenta de nadie más.
 
-- El diálogo trae los 5 pasos para crear el proyecto, **incluidas las reglas de
+- El diálogo trae los 6 pasos para crear el proyecto, **incluidas las reglas de
   seguridad** que hay que publicar: `allow read, write: if request.auth.uid == uid`.
   Sin esas reglas cualquiera podría leer la base; con ellas, solo tu cuenta.
+- Uno de esos pasos es **autorizar el dominio** (`jic51.github.io`) en
+  Authentication → Settings. Firebase solo trae `localhost` de fábrica, así que sin
+  ese paso Google rechaza la entrada con `unauthorized-domain`.
+- El bloque `firebaseConfig` se pega **tal cual sale de la consola**: con los
+  `import`, los comentarios y el `initializeApp` de abajo. También acepta solo el
+  objeto, JSON pelado o una lista de variables de entorno.
+- Botón **Probar conexión**: escribe un documento de prueba y lo lee de vuelta, que
+  es la única forma de saber si las reglas quedaron publicadas de verdad.
+- El botón **Nube** lleva un punto de color: verde al día, ámbar con cambios sin
+  subir, rojo si algo falló, azul si falta entrar con Google.
 - Entras con Google en cada dispositivo y esa cuenta es lo que une tus copias.
 - Cada cambio se sube solo unos segundos después, y solo si **de verdad cambió algo**
   (se compara una huella del contenido; cambiar de mes en pantalla no cuenta).

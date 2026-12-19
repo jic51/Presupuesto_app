@@ -74,19 +74,107 @@
     localStorage.setItem(CFG_KEY, JSON.stringify(clean));
     return clean;
   }
-  /* Acepta el objeto pegado tal cual sale de la consola de Firebase. */
+  /* ------------------------------------------------------------------
+     Lector de la configuración pegada.
+
+     La consola de Firebase NO entrega un objeto limpio: entrega un bloque de
+     código con imports, comentarios y llamadas. El lector anterior agarraba
+     desde la PRIMERA llave del texto —la de `import { initializeApp }`— hasta
+     la última, y eso nunca es JSON. Resultado: pegabas justo lo que te dio
+     Firebase y la app decía que no se entendía.
+
+     Ahora se busca el objeto que CONTIENE apiKey, contando llaves, y si aun
+     así no se puede, se arman los datos campo por campo. Acepta el bloque
+     completo, solo el objeto, el JSON pelado o una lista de variables.
+     ------------------------------------------------------------------ */
+  var FIELD = {
+    apikey: 'apiKey', authdomain: 'authDomain', projectid: 'projectId', appid: 'appId',
+    storagebucket: 'storageBucket', messagingsenderid: 'messagingSenderId',
+    measurementid: 'measurementId', databaseurl: 'databaseURL'
+  };
+  var FIELD_KEYS = Object.keys(FIELD).sort(function (a, b) { return b.length - a.length; });
+
+  /* "NEXT_PUBLIC_FIREBASE_API_KEY" y "apiKey" son el mismo campo. */
+  function fieldOf(raw) {
+    var k = String(raw).toLowerCase().replace(/[^a-z]/g, '');
+    for (var i = 0; i < FIELD_KEYS.length; i++) {
+      if (k === FIELD_KEYS[i] || k.slice(-FIELD_KEYS[i].length) === FIELD_KEYS[i]) return FIELD[FIELD_KEYS[i]];
+    }
+    return null;
+  }
+
+  function stripComments(t) {
+    return String(t)
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/(^|[^:"'\w\/])\/\/[^\n]*/g, '$1 ');   /* no toca el // de https:// */
+  }
+
+  /* El objeto que rodea a apiKey, contando llaves para no pasarse. */
+  function objectAround(t) {
+    var at = t.search(/["']?apiKey["']?\s*[:=]/i);
+    if (at < 0) return null;
+    var start = t.lastIndexOf('{', at);
+    if (start < 0) return null;
+    var depth = 0;
+    for (var i = start; i < t.length; i++) {
+      if (t[i] === '{') depth++;
+      else if (t[i] === '}') { depth--; if (!depth) return t.slice(start, i + 1); }
+    }
+    return null;
+  }
+
+  function parseLoose(block) {
+    try {
+      return JSON.parse(block
+        .replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g, '$1"$2":')   /* claves sin comillas */
+        .replace(/'/g, '"')
+        .replace(/,(\s*[}\]])/g, '$1'));                           /* coma final */
+    } catch (e) { return null; }
+  }
+
+  /* Último recurso: campo por campo, venga como venga escrito. */
+  function fromPairs(t) {
+    var out = {}, n = 0, m;
+    var re = /["'`]?([A-Za-z_$][\w$.]*)["'`]?\s*[:=]\s*["'`]([^"'`\n]*)["'`]/g;
+    while ((m = re.exec(t))) {
+      var f = fieldOf(m[1]);
+      if (f && !out[f]) { out[f] = m[2].trim(); n++; }
+    }
+    /* Variables de entorno sin comillas: API_KEY=AIza... */
+    var re2 = /^\s*([A-Za-z_][\w]*)\s*=\s*([^\s"'`#]+)\s*$/gm;
+    while ((m = re2.exec(t))) {
+      var f2 = fieldOf(m[1]);
+      if (f2 && !out[f2]) { out[f2] = m[2].trim(); n++; }
+    }
+    return n ? out : null;
+  }
+
   function parseConfig(text) {
-    var t = String(text).trim();
-    var m = /\{[\s\S]*\}/.exec(t);
-    if (!m) throw new Error('No encontré el objeto de configuración. Pega el bloque que empieza con { y termina con }.');
-    var json = m[0]
-      .replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g, '$1"$2":')   /* claves sin comillas */
-      .replace(/'/g, '"')
-      .replace(/,(\s*[}\]])/g, '$1');                            /* coma final */
-    var o;
-    try { o = JSON.parse(json); }
-    catch (e) { throw new Error('La configuración no se entiende como JSON. Cópiala completa desde la consola de Firebase.'); }
-    return o;
+    var raw = String(text || '');
+    if (!raw.trim()) throw new Error('Pega aquí el bloque firebaseConfig que te da la consola de Firebase.');
+    /* Protección: la llave de cuenta de servicio da acceso TOTAL al proyecto y
+       no va en una app web. Mejor frenar que guardarla en el navegador. */
+    if (/private_key|service_account/i.test(raw)) {
+      throw new Error('Eso es una llave de cuenta de servicio: no la pegues aquí ni la compartas con nadie. ' +
+                      'Bórrala y copia el bloque firebaseConfig de la app web (⚙ Configuración del proyecto → Tus apps).');
+    }
+    var t = stripComments(raw);
+    var block = objectAround(t);
+    var o = (block && parseLoose(block)) || fromPairs(t) || (block ? null : parseLoose(t));
+    if (!o || !Object.keys(o).length) {
+      throw new Error('No encontré los datos del proyecto. Copia TODO el bloque que empieza con ' +
+                      '"const firebaseConfig = {" y termina en "};" (puedes pegar también lo que viene antes y después).');
+    }
+    /* Deja solo lo de Firebase, con el nombre correcto de cada campo. */
+    var clean = {};
+    Object.keys(o).forEach(function (k) {
+      var f = fieldOf(k);
+      if (f && o[k] != null && String(o[k]).trim()) clean[f] = String(o[k]).trim();
+    });
+    if (!clean.apiKey) {
+      throw new Error('En lo que pegaste no viene "apiKey". Copia el bloque completo desde la consola de Firebase.');
+    }
+    return clean;
   }
 
   /* ---------------- carga perezosa del SDK ---------------- */
@@ -124,20 +212,68 @@
         app  = fb.apps && fb.apps.length ? fb.app() : fb.initializeApp(cfg);
         auth = fb.auth();
         db   = fb.firestore();
+        try { auth.useDeviceLanguage(); } catch (e) {}
         /* Caché local de Firestore: la app sigue leyendo y escribiendo sin red. */
         db.enablePersistence({ synchronizeTabs: true }).catch(function () {});
         auth.onAuthStateChanged(function (u) { user = u; emit({ type: 'auth', user: u }); });
+        /* Si entraste por redirección (el teléfono bloquea las ventanitas), el
+           regreso trae la sesión aquí: sin esto el viaje se pierde y parece que
+           "entrar con Google" no hizo nada. */
+        auth.getRedirectResult().then(function (r) {
+          if (r && r.user) { user = r.user; emit({ type: 'auth', user: r.user }); }
+        }).catch(function (e) { emit({ type: 'error', error: e }); });
       }
       return fb;
     });
   }
 
+  /* Instalada en el teléfono (pantalla de inicio) no hay ventana emergente que
+     valga: ahí se entra por redirección desde el principio. */
+  function standalone() {
+    try {
+      return !!(root.navigator && root.navigator.standalone) ||
+             !!(root.matchMedia && root.matchMedia('(display-mode: standalone)').matches);
+    } catch (e) { return false; }
+  }
+
   function signIn() {
     return init().then(function (fb) {
       var p = new fb.auth.GoogleAuthProvider();
+      p.setCustomParameters({ prompt: 'select_account' });
+      if (standalone()) return auth.signInWithRedirect(p);
       return auth.signInWithPopup(p).then(function (r) { user = r.user; return r.user; })
         .catch(function (e) {
-          if (/popup/i.test(e.code || '')) return auth.signInWithRedirect(p);
+          var c = String((e && e.code) || '');
+          /* Ventana bloqueada o cerrada: se intenta por redirección. Lo que NO
+             se reintenta es un dominio no autorizado: eso se arregla en Firebase. */
+          if (/popup|cancelled/i.test(c) && !/unauthorized-domain/.test(c)) return auth.signInWithRedirect(p);
+          throw e;
+        });
+    });
+  }
+
+  /* Prueba de verdad: escribe un documento mínimo y lo vuelve a leer. Es la
+     única forma de saber si las reglas quedaron publicadas, antes de confiarle
+     tus datos. */
+  function testConnection() {
+    return Promise.resolve().then(function () {
+      if (!user) throw new Error('Primero entra con tu cuenta de Google.');
+      var ref = db.collection('usuarios').doc(user.uid).collection('finanzas').doc('prueba');
+      var marca = new Date().toISOString();
+      return ref.set({ prueba: marca })
+        .then(function () { return ref.get(); })
+        .then(function (snap) {
+          var ok = snap.exists && (snap.data() || {}).prueba === marca;
+          return ref.delete().catch(function () {}).then(function () {
+            if (!ok) throw new Error('Escribí la prueba pero no la pude leer de vuelta.');
+            return { ok: true, uid: user.uid };
+          });
+        })
+        .catch(function (e) {
+          if (/permission-denied/i.test(e.code || e.message || '')) {
+            throw new Error('Firestore rechazó la escritura: las reglas no están publicadas o son las de "modo producción" en blanco. ' +
+                            'Copia las reglas del paso 4 y publícalas.');
+          }
           throw e;
         });
     });
@@ -195,7 +331,7 @@
   var API = {
     decide: decide, hashState: hashState, metaOf: metaOf, parseConfig: parseConfig,
     getConfig: getConfig, setConfig: setConfig,
-    init: init, signIn: signIn, signOut: signOut, currentUser: currentUser,
+    init: init, signIn: signIn, signOut: signOut, currentUser: currentUser, testConnection: testConnection,
     fetchRemote: fetchRemote, push: push, pushSoon: pushSoon, lastPushed: lastPushed, on: on,
     KEYS: { cfg: CFG_KEY, meta: META_KEY }
   };

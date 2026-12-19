@@ -158,3 +158,17 @@ cada semestre— salió otra tanda:
 |---|---|---|
 | 59 | Al bajar en la tabla "Plan contra real" se perdían los títulos de las columnas: cada número quedaba sin saber si era mínimo, máximo, real o diferencia. | El renglón de títulos de **esa** tabla se queda pegado debajo del encabezado y las pestañas. Solo esa: las tablas cortas de arriba y de abajo siguen igual. |
 | 60 | Para cambiar de sección había que subir hasta arriba. | Las pestañas se quedan pegadas debajo del encabezado. El alto del encabezado se mide de verdad (en el teléfono los botones se acomodan en dos renglones y mide el doble), así que nada queda tapado ni flotando. |
+
+## Séptima ronda: la copia en la nube no se dejaba configurar
+
+| # | Lo que fallaba | Corrección |
+|---|---|---|
+| 61 | **Pegabas lo que te da Firebase y no pasaba nada.** El lector agarraba desde la primera llave del texto —la de `import { initializeApp }`— hasta la última, así que intentaba leer como JSON medio archivo de código. Siempre fallaba, con cualquier proyecto. | Ahora se busca el objeto que **contiene `apiKey`** contando llaves, y si aun así no se puede, se arman los campos uno por uno. Acepta el bloque completo con imports y comentarios, solo el objeto, JSON pelado, comillas simples o una lista de variables de entorno. |
+| 62 | **El error era invisible.** Un `<dialog>` modal vive en la "capa superior" del navegador: ningún `z-index` lo alcanza, así que el aviso salía *detrás* del diálogo. Desde fuera parecía que el botón Guardar no hacía nada. | Mientras haya un diálogo abierto, el aviso se escribe **dentro** del diálogo, en rojo, y al rato se devuelve el texto que estaba antes (por ejemplo el contador de "8 de 13 marcados"). |
+| 63 | Al guardar, el panel se quedaba igual sin decir qué sigue. | Guardar ahora carga el SDK en ese momento (si algo está mal se ve ya, no al intentar entrar) y el diálogo avanza al paso 2 diciendo el nombre del proyecto. |
+| 64 | Faltaba el paso del **dominio autorizado**. Firebase solo trae `localhost`, así que en GitHub Pages la entrada con Google falla con `unauthorized-domain` — y las instrucciones no lo mencionaban. | Paso propio en el asistente, con el dominio de donde está abierta la app y un botón para copiarlo. |
+| 65 | En el teléfono con la app instalada no hay ventanas emergentes: el `signInWithPopup` fallaba y el `signInWithRedirect` de respaldo **se perdía**, porque nadie recogía el resultado al volver. | En modo instalado se entra por redirección desde el principio, y al arrancar se recoge el resultado (`getRedirectResult`). |
+| 66 | Si una subida automática fallaba (reglas sin publicar, sin internet), no se enteraba nadie. | El botón **Nube** lleva un punto: verde al día, ámbar pendiente, rojo falla, azul falta entrar. Y los errores de Firebase se traducen: reglas sin publicar, base sin crear, Google sin habilitar, dominio sin autorizar. |
+| 67 | No había forma de comprobar que las reglas quedaron bien antes de confiarle los datos. | Botón **Probar conexión**: escribe un documento de prueba, lo lee, lo borra y te dice qué pasó. |
+| 68 | Una llave de **cuenta de servicio** (acceso total al proyecto) se habría guardado en el navegador sin decir nada. | Se rechaza a propósito, explicando que esa no se pega en ningún lado. |
+| 69 | Si no configurabas la nube, nada te recordaba respaldar. | Aviso al abrir (una vez) cuando llevas 14 días sin respaldar o nunca lo has hecho, y "Respaldar" deja su marca de fecha. |

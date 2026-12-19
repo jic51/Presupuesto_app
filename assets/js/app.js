@@ -68,6 +68,7 @@
       b.setAttribute('aria-selected', String(b.dataset.tab === tab));
     });
     document.querySelectorAll('.panel').forEach(function (p) { p.classList.toggle('on', p.id === tab); });
+    syncBadge();
 
     var warn = S.getWarnings().map(function (w) { return { level: 'warn', title: 'Aviso de datos', text: w }; });
 
@@ -129,6 +130,29 @@
 
   /* ---------------- toast con deshacer ---------------- */
   function toast(msg, ms, undoFn) {
+    /* Un <dialog> modal vive en la "capa superior" del navegador: NINGÚN
+       z-index lo alcanza, así que un aviso de abajo queda tapado y parece que
+       la app no hizo nada. Si hay un diálogo abierto, el aviso va DENTRO. */
+    var modal = document.querySelector('dialog[open]');
+    if (modal) {
+      var slot = modal.querySelector('.df > span');
+      if (slot) {
+        /* Guarda lo que decía (por ejemplo "8 de 13 marcados") y lo devuelve:
+           el aviso no debe borrar el contador del diálogo. */
+        if (slot.__t) clearTimeout(slot.__t);
+        else slot.__prev = slot.textContent;
+        slot.textContent = msg;
+        slot.__msg = msg;
+        slot.classList.add('note-inline');
+        slot.__t = setTimeout(function () {
+          slot.classList.remove('note-inline');
+          /* Solo devuelve el texto anterior si el aviso sigue ahí: si mientras
+             tanto la pantalla se repintó con otra cosa, esa otra cosa manda. */
+          if (slot.textContent === slot.__msg && slot.__prev != null) slot.textContent = slot.__prev;
+          slot.__prev = null; slot.__t = null;
+        }, ms || 8000);
+      }
+    }
     var host = document.getElementById('toast');
     var el = document.createElement('div');
     el.className = 'toast';
@@ -265,16 +289,32 @@
     if (t.id === 'btnSync') { openSync(); return; }
     if (t.id === 'dlgSyncClose') { document.getElementById('dlgSync').close(); return; }
     if (t.id === 'syncSave') {
-      try { SY.setConfig(SY.parseConfig(document.getElementById('syncCfg').value)); paintSync('Configuración guardada.'); }
-      catch (e) { toast(e.message, 9000); }
+      var cfgTxt = document.getElementById('syncCfg').value;
+      try {
+        var guardada = SY.setConfig(SY.parseConfig(cfgTxt));
+        paintSync('Proyecto "' + guardada.projectId + '" guardado. Ahora entra con Google aquí abajo.');
+        /* Carga el SDK de una vez: si algo está mal (configuración inventada,
+           sin internet) se ve AHORA y no cuando intentes entrar. */
+        SY.init().then(function () { paintSync('Proyecto "' + guardada.projectId + '" listo. Entra con Google para empezar a sincronizar.'); })
+                 .catch(function (e) { paintSync(''); toast('Guardé la configuración, pero no pude conectar: ' + (e.message || e), 10000); });
+      } catch (e) { toast(e.message, 12000); }
+      return;
+    }
+    if (t.id === 'copyDom')   { copyText(location.hostname || 'localhost', 'Dominio copiado: pégalo en Firebase → Authentication → Settings.'); return; }
+    if (t.id === 'copyRules') { copyText(REGLAS, 'Reglas copiadas: pégalas en Firestore → Reglas y pulsa Publicar.'); return; }
+    if (t.id === 'syncTest') {
+      toast('Probando: escribo un dato de prueba y lo leo de vuelta…', 8000);
+      SY.testConnection().then(function () {
+        paintSync('Conexión probada: escribí y leí en tu Firestore. La copia en la nube funciona.');
+      }).catch(syncErr);
       return;
     }
     if (t.id === 'syncForget') {
       if (!confirm('Esto solo olvida la configuración de Firebase en este dispositivo. Tus movimientos no se tocan. ¿Seguir?')) return;
       SY.setConfig(null); paintSync('Configuración olvidada.'); return;
     }
-    if (t.id === 'syncIn')   { SY.signIn().then(function () { paintSync(''); syncOnLogin(); }).catch(syncErr); return; }
-    if (t.id === 'syncOut')  { SY.signOut().then(function () { paintSync('Sesión cerrada. Tus datos siguen aquí.'); }); return; }
+    if (t.id === 'syncIn')   { toast('Abriendo la ventana de Google…', 6000); SY.signIn().then(function () { paintSync(''); }).catch(syncErr); return; }
+    if (t.id === 'syncOut')  { SY.signOut().then(function () { loginSynced = false; paintSync('Sesión cerrada. Tus datos siguen aquí.'); syncBadge(); }); return; }
     if (t.id === 'syncUp')   { syncUp(); return; }
     if (t.id === 'syncDown') { syncDown(); return; }
     if (t.id === 'dlgImpCancel') {
@@ -412,6 +452,8 @@
     var clean = JSON.parse(JSON.stringify(state));
     Object.keys(clean).forEach(function (k) { if (k.indexOf('__') === 0) delete clean[k]; });
     download('finanzas_respaldo_' + stamp() + '.json', S.exportJSON(clean));
+    state.settings.lastBackupAt = new Date().toISOString();
+    persist();
     toast('Respaldo .json descargado. Guárdalo fuera de este navegador.');
   }
   function doExportCsv() {
@@ -573,6 +615,10 @@
     var cfg = SY.getConfig(), u = SY.currentUser(), last = SY.lastPushed();
     var h = '';
 
+    /* El dominio desde donde se abre la app tiene que estar autorizado en
+       Firebase o Google rechaza la entrada. En GitHub Pages NO viene puesto. */
+    var dominio = location.hostname || 'localhost';
+
     if (!cfg) {
       h += '<p class="sm">Tus datos viven en este navegador. Si lo limpias o cambias de teléfono, ' +
            'solo el respaldo <b>.json</b> los recupera. La copia en la nube hace eso solo, con tu propia ' +
@@ -580,23 +626,35 @@
            '<ol class="sm" style="padding-left:1.1rem;display:grid;gap:.45rem;margin:.8rem 0">' +
            '<li>Entra a <b>console.firebase.google.com</b> y crea un proyecto (sin Analytics).</li>' +
            '<li>Dentro, <b>Compilación → Authentication → Comenzar → Google → Habilitar</b>.</li>' +
+           '<li>Ahí mismo, <b>Authentication → Settings → Dominios autorizados → Agregar dominio</b>, ' +
+           'y agrega este: <code>' + esc(dominio) + '</code> ' +
+           '<button class="btn btn-sm" id="copyDom">Copiar</button><br>' +
+           '<span class="mut">Sin este paso Google rechaza la entrada con "unauthorized-domain": ' +
+           'GitHub Pages no viene autorizado de fábrica.</span></li>' +
            '<li><b>Compilación → Firestore Database → Crear base de datos</b> (modo producción).</li>' +
-           '<li>En <b>Reglas</b>, pega esto y publica:<pre class="code">' + esc(REGLAS) + '</pre>' +
+           '<li>En <b>Reglas</b>, pega esto y publica: ' +
+           '<button class="btn btn-sm" id="copyRules">Copiar reglas</button>' +
+           '<pre class="code">' + esc(REGLAS) + '</pre>' +
            'Con esto <i>solo tú</i> puedes leer y escribir tus datos.</li>' +
            '<li>En <b>⚙ Configuración del proyecto → Tus apps → Web (&lt;/&gt;)</b>, registra la app y ' +
-           'copia el bloque <code>firebaseConfig</code>. Pégalo aquí:</li>' +
+           'copia el bloque <code>firebaseConfig</code>. Pégalo aquí tal cual, con todo y los ' +
+           '<code>import</code> y los comentarios: yo saco lo que sirve.</li>' +
            '</ol>' +
            '<textarea id="syncCfg" rows="7" placeholder="const firebaseConfig = { apiKey: ... };"></textarea>' +
            '<div class="df" style="padding:.6rem 0 0;border:0"><button class="btn btn-pri" id="syncSave">Guardar configuración</button></div>' +
            '<p class="sm mut">Esa configuración no es una contraseña: identifica tu proyecto. Quien protege ' +
-           'tus datos son las reglas del paso 4.</p>';
+           'tus datos son las reglas del paso 5. Lo que <b>nunca</b> debes pegar aquí es una llave de ' +
+           '"cuenta de servicio": esa sí da acceso total, y la app la rechaza a propósito.</p>';
       return h;
     }
 
     h += '<p class="sm">Proyecto <b>' + esc(cfg.projectId) + '</b>.</p>';
     if (!u) {
       h += '<p class="sm">Entra con la misma cuenta de Google en cada dispositivo: eso es lo que une tus copias.</p>' +
-           '<div class="df" style="padding:.6rem 0 0;border:0">' +
+           '<p class="sm mut">Si Google dice <b>unauthorized-domain</b>, falta agregar <code>' + esc(dominio) +
+           '</code> en Firebase → Authentication → Settings → Dominios autorizados. ' +
+           '<button class="btn btn-sm" id="copyDom">Copiar dominio</button></p>' +
+           '<div class="df" style="padding:.6rem 0 0;border:0;flex-wrap:wrap">' +
            '<button class="btn btn-pri" id="syncIn">Entrar con Google</button>' +
            '<button class="btn btn-danger btn-sm" id="syncForget">Olvidar configuración</button></div>';
       return h;
@@ -610,19 +668,90 @@
          '<div class="df" style="padding:.6rem 0 0;border:0;flex-wrap:wrap">' +
          '<button class="btn btn-pri" id="syncUp">Subir ahora</button>' +
          '<button class="btn" id="syncDown">Traer de la nube</button>' +
+         '<button class="btn btn-sm" id="syncTest">Probar conexión</button>' +
          '<button class="btn btn-sm" id="syncOut">Cerrar sesión</button></div>';
     return h;
   }
 
   function paintSync(msg) {
     document.getElementById('dlgSyncBody').innerHTML = syncPanel();
-    if (msg) document.getElementById('dlgSyncState').textContent = msg;
+    var st = document.getElementById('dlgSyncState');
+    st.classList.remove('note-inline');
+    st.textContent = msg || '';
   }
+  /* Copiar sin depender del portapapeles moderno: en file:// y en navegadores
+     viejos no existe, y quedarse sin decir nada es peor que el fallo. */
+  function copyText(txt, ok) {
+    function viejo() {
+      var ta = document.createElement('textarea');
+      ta.value = txt; ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var hecho = false;
+      try { hecho = document.execCommand('copy'); } catch (e) {}
+      ta.remove();
+      toast(hecho ? ok : 'No pude copiar solo. Selecciónalo y cópialo a mano.', 7000);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { toast(ok, 6000); }).catch(viejo);
+    } else { viejo(); }
+  }
+  /* --------- estado visible de la nube ---------
+     Un respaldo que falla en silencio es peor que no tenerlo: el botón "Nube"
+     lleva un punto de color que dice si estás al día, si falta subir algo o si
+     algo tronó. */
+  var syncLastError = '';
+  function syncBadge() {
+    var b = document.getElementById('btnSync');
+    if (!b || !SY) return;
+    var st = 'off', t = 'Copia en la nube: no configurada todavía';
+    if (SY.getConfig()) {
+      if (!SY.currentUser()) { st = 'cfg'; t = 'Configurada, pero falta entrar con Google'; }
+      else {
+        var last = SY.lastPushed();
+        if (last && last.hash === SY.hashState(state)) {
+          st = 'on'; t = 'Al día en la nube · ' + new Date(last.at).toLocaleString('es-MX');
+        } else { st = 'pend'; t = 'Hay cambios que todavía no suben'; }
+      }
+    }
+    if (syncLastError) { st = 'err'; t = 'Nube: ' + syncLastError; }
+    b.dataset.sync = st;
+    b.title = t;
+  }
+
+  var loginSynced = false, hadUser = false;
+  if (SY && SY.on) {
+    SY.on(function (ev) {
+      if (ev.type === 'auth') {
+        syncLastError = '';
+        if (ev.user && !loginSynced) { loginSynced = true; syncOnLogin(); }
+        if (!ev.user) loginSynced = false;
+        /* Firebase avisa "sin sesión" en cuanto arranca. Repintar ahí borraría
+           el mensaje de "configuración guardada" que acabas de leer, así que
+           solo se repinta cuando la sesión de verdad cambia. */
+        var abierto = document.getElementById('dlgSync').open;
+        if (abierto && ev.user) paintSync('Sesión iniciada como ' + (ev.user.email || ev.user.uid) + '.');
+        else if (abierto && hadUser) paintSync('Sesión cerrada. Tus datos siguen aquí.');
+        hadUser = !!ev.user;
+      }
+      if (ev.type === 'pushed') syncLastError = '';
+      if (ev.type === 'error') { syncLastError = (ev.error && ev.error.message) || String(ev.error); syncErr(ev.error); }
+      syncBadge();
+    });
+  }
+
   function syncErr(e) {
     var m = (e && e.message) || String(e);
-    if (/auth\/popup-blocked/.test(m)) m = 'El navegador bloqueó la ventana de Google. Permite las ventanas emergentes de este sitio.';
-    if (/auth\/unauthorized-domain/.test(m)) m = 'Agrega este dominio en Firebase → Authentication → Settings → Dominios autorizados.';
-    toast('Nube: ' + m, 10000);
+    var code = (e && e.code) || '';
+    var txt = m + ' ' + code;
+    if (/popup-blocked/.test(txt))        m = 'El navegador bloqueó la ventana de Google. Permite las ventanas emergentes de este sitio y vuelve a intentar.';
+    else if (/unauthorized-domain/.test(txt)) m = 'Google no reconoce este dominio. Agrega "' + (location.hostname || 'localhost') +
+                                                  '" en Firebase → Authentication → Settings → Dominios autorizados.';
+    else if (/operation-not-allowed/.test(txt)) m = 'Falta habilitar el acceso con Google: Firebase → Authentication → Sign-in method → Google → Habilitar.';
+    else if (/permission-denied/.test(txt))     m = 'Firestore rechazó la operación: publica las reglas del paso 5 (el "modo producción" vacío bloquea todo).';
+    else if (/not-found|does not exist/i.test(txt)) m = 'Falta crear la base de datos: Firebase → Firestore Database → Crear base de datos.';
+    else if (/network|unavailable|failed to get/i.test(txt)) m = 'Sin conexión con Firebase. Tus datos siguen seguros aquí; vuelve a intentar con internet.';
+    toast('Nube: ' + m, 12000);
   }
 
   function openSync() {
@@ -765,7 +894,22 @@
     ro.observe(document.querySelector('.tabs'));
   }
 
+  /* Recordatorio de respaldo: sin nube configurada, estos datos viven en un
+     solo navegador. Si se borra, no hay de dónde sacarlos. Se avisa una vez al
+     abrir, no cada rato. */
+  function avisoRespaldo() {
+    if (!state.transactions.length) return;
+    if (SY && SY.getConfig() && SY.lastPushed()) return;        /* la nube ya respalda */
+    var last = state.settings.lastBackupAt;
+    var dias = last ? Math.floor((Date.now() - Date.parse(last)) / 86400000) : null;
+    if (dias != null && dias < 14) return;
+    toast(dias == null
+      ? 'Nunca has respaldado estos ' + state.transactions.length + ' movimientos. Pulsa "Respaldar" (o configura la Nube): si este navegador se limpia, no hay de dónde sacarlos.'
+      : 'Llevas ' + dias + ' días sin respaldar. Pulsa "Respaldar" o configura la Nube.', 11000);
+  }
+
   render();
   measureSticky();
+  setTimeout(avisoRespaldo, 1200);
   root.__FIN = { state: state, render: render, E: E, get active() { return active; }, set active(v) { active = v; } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

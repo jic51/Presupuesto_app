@@ -235,7 +235,19 @@ dialog { border: 1px solid var(--ring); border-radius: 12px; padding: 0; backgro
 dialog::backdrop { background: rgba(0,0,0,.45); }
 dialog .dh { padding: .8rem 1rem; border-bottom: 1px solid var(--grid); font-weight: 700; }
 dialog .db { padding: 1rem; max-height: 70vh; overflow: auto; }
-dialog .df { padding: .7rem 1rem; border-top: 1px solid var(--grid); display: flex; gap: .5rem; justify-content: flex-end; }
+dialog .df { padding: .7rem 1rem; border-top: 1px solid var(--grid); display: flex; gap: .5rem; justify-content: flex-end; align-items: center; }
+/* Aviso dentro del diálogo: el toast de la página queda debajo de la capa
+   superior del navegador y no se vería. */
+/* Punto de estado en el botón Nube: verde al día, ámbar pendiente, rojo falla. */
+#btnSync[data-sync]::after { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  margin-left: .4rem; vertical-align: middle; background: var(--axis); }
+#btnSync[data-sync="on"]::after   { background: var(--good); }
+#btnSync[data-sync="pend"]::after { background: var(--warning); }
+#btnSync[data-sync="err"]::after  { background: var(--critical); }
+#btnSync[data-sync="cfg"]::after  { background: var(--series-1); }
+#btnSync[data-sync="off"]::after  { display: none; }
+
+dialog .df > span.note-inline { color: var(--critical-text); font-weight: 600; max-width: 60ch; }
 
 /* ---------- Toast ---------- */
 #toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 90; display: grid; gap: .4rem; justify-items: center; }

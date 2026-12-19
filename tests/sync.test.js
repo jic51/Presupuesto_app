@@ -61,6 +61,59 @@ ok(SY.getConfig().projectId === 'p', 'y los vuelve a leer');
 SY.setConfig(null);
 ok(SY.getConfig() === null, 'olvidarla la borra');
 
+console.log('\n── Pegar la configuración tal como la da Firebase');
+/* Esto es EXACTAMENTE lo que entrega la consola: imports, comentarios y
+   llamadas alrededor del objeto. El lector viejo agarraba desde la llave de
+   "import { initializeApp }" y fallaba siempre. */
+var BLOQUE = [
+  '// Import the functions you need from the SDKs you need',
+  'import { initializeApp } from "firebase/app";',
+  'import { getAnalytics } from "firebase/analytics";',
+  '// https://firebase.google.com/docs/web/setup#available-libraries',
+  '',
+  '// Your web app\'s Firebase configuration',
+  'const firebaseConfig = {',
+  '  apiKey: "AIza-de-mentiras",',
+  '  authDomain: "proyecto.firebaseapp.com",',
+  '  projectId: "proyecto",',
+  '  storageBucket: "proyecto.firebasestorage.app",',
+  '  messagingSenderId: "123456789012",',
+  '  appId: "1:123456789012:web:abc",',
+  '  measurementId: "G-ABC"',
+  '};',
+  '',
+  '// Initialize Firebase',
+  'const app = initializeApp(firebaseConfig);',
+  'const analytics = getAnalytics(app);'
+].join('\n');
+var cfgBloque = SY.parseConfig(BLOQUE);
+ok(cfgBloque.projectId === 'proyecto' && cfgBloque.apiKey === 'AIza-de-mentiras',
+   'lee el bloque completo de la consola, con imports y comentarios');
+ok(cfgBloque.appId === '1:123456789012:web:abc', 'y no se come el appId');
+
+ok(SY.parseConfig('{ apiKey: "k", authDomain: "a", projectId: "p", appId: "q" }').projectId === 'p',
+   'acepta solo el objeto');
+ok(SY.parseConfig('{"apiKey":"k","authDomain":"a","projectId":"p","appId":"q"}').projectId === 'p',
+   'acepta JSON pelado');
+ok(SY.parseConfig("const c = { apiKey: 'k', projectId: 'p', appId: 'q', authDomain: 'a' };").appId === 'q',
+   'acepta comillas simples');
+ok(SY.parseConfig('NEXT_PUBLIC_FIREBASE_API_KEY=k\nNEXT_PUBLIC_FIREBASE_PROJECT_ID=p\nNEXT_PUBLIC_FIREBASE_APP_ID=q\nNEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=a').projectId === 'p',
+   'y hasta una lista de variables de entorno');
+
+/* Lo que NO debe pasar nunca: guardar una llave de cuenta de servicio, que da
+   acceso total al proyecto. */
+try {
+  SY.parseConfig('{"type":"service_account","project_id":"p","private_key":"-----BEGIN PRIVATE KEY-----"}');
+  ok(false, 'debe rechazar una llave de cuenta de servicio');
+} catch (e) { ok(/cuenta de servicio/.test(e.message), 'rechaza una llave de cuenta de servicio y dice por qué'); }
+
+try { SY.parseConfig('   '); ok(false, 'vacío debe fallar'); }
+catch (e) { ok(/Pega aquí/.test(e.message), 'con el texto vacío dice qué pegar'); }
+try { SY.parseConfig('hola'); ok(false, 'basura debe fallar'); }
+catch (e) { ok(/No encontré/.test(e.message), 'con texto cualquiera dice que copie el bloque completo'); }
+try { SY.parseConfig('{ projectId: "p", appId: "q" }'); ok(false, 'sin apiKey debe fallar'); }
+catch (e) { ok(/apiKey/.test(e.message), 'si falta apiKey lo nombra'); }
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));
