@@ -800,9 +800,11 @@
     h += '<p class="sm">Proyecto <b>' + esc(cfg.projectId) + '</b>.</p>';
     if (!u) {
       h += '<p class="sm">Entra con la misma cuenta de Google en cada dispositivo: eso es lo que une tus copias.</p>' +
-           '<p class="sm mut">Si Google dice <b>unauthorized-domain</b>, falta agregar <code>' + esc(dominio) +
+           /* Plegado: puesto así, en seco, parecía un error cuando no lo era. */
+           '<details class="rules"><summary>¿Google no te deja entrar?</summary>' +
+           '<p class="sm mut" style="margin:.5rem 0 0">Si dice <b>unauthorized-domain</b>, falta agregar <code>' + esc(dominio) +
            '</code> en Firebase → Authentication → Settings → Dominios autorizados. ' +
-           '<button class="btn btn-sm" id="copyDom">Copiar dominio</button></p>' +
+           '<button class="btn btn-sm" id="copyDom">Copiar dominio</button></p></details>' +
            '<div class="df" style="padding:.6rem 0 0;border:0;flex-wrap:wrap">' +
            '<button class="btn btn-pri" id="syncIn">Entrar con Google</button>' +
            '<button class="btn btn-danger btn-sm" id="syncForget">Olvidar configuración</button></div>' +
@@ -859,7 +861,7 @@
       var yo = c === String(u.email || '').toLowerCase();
       return '<tr><td>' + esc(c) + (yo ? ' <span class="badge b-ok">tú</span>' : '') + '</td>' +
         '<td class="xs mut">' + (m ? 'dentro desde ' + esc(String(m.desde || '').slice(0, 10)) : 'invitada, falta que entre') + '</td>' +
-        '<td>' + (yo ? '' : '<button class="btn btn-sm btn-danger" data-quitar="' + attr(c) + '">Quitar</button>') + '</td></tr>';
+        '<td>' + (yo ? '' : '<button class="btn btn-sm btn-danger" data-quitar="' + U.attr(c) + '">Quitar</button>') + '</td></tr>';
     }).join('');
 
     return '<div class="card" style="box-shadow:none;border:1px solid var(--grid);margin:0 0 .9rem">' +
@@ -914,7 +916,16 @@
   }
 
   function paintSync(msg) {
-    document.getElementById('dlgSyncBody').innerHTML = syncPanel();
+    /* Si armar la pantalla falla, antes se quedaba el HTML viejo y el error
+       parecía venir de la nube: decía "entra con Google" con la sesión abierta.
+       Ahora el fallo se ve donde pasó y el resto de la app sigue viva. */
+    try {
+      document.getElementById('dlgSyncBody').innerHTML = syncPanel();
+    } catch (e) {
+      document.getElementById('dlgSyncBody').innerHTML =
+        '<p class="sm">No se pudo dibujar esta pantalla: <b>' + esc(e && e.message || String(e)) + '</b></p>' +
+        '<p class="sm mut">Tus datos están a salvo. Cierra y vuelve a abrir; si sigue, mándame este texto.</p>';
+    }
     var st = document.getElementById('dlgSyncState');
     st.classList.remove('note-inline');
     st.textContent = msg || '';
