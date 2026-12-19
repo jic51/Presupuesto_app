@@ -749,6 +749,19 @@
     '}'
   ].join('\n');
 
+  /* Las reglas no pueden vivir solo en el alta: cambian (el hogar compartido
+     las cambió) y quien ya configuró Firebase hace meses no tiene cómo volver a
+     verlas. Este bloque se arma una vez y se muestra en todas las pantallas. */
+  function reglasBlock(abierto, titulo) {
+    return '<details class="rules"' + (abierto ? ' open' : '') + '>' +
+      '<summary>' + esc(titulo || 'Reglas de Firestore — cópialas y publícalas') + '</summary>' +
+      '<p class="sm mut" style="margin:.5rem 0 .4rem">En Firebase: <b>Firestore Database → Reglas</b>, ' +
+      'borra lo que haya, pega esto y pulsa <b>Publicar</b>. Son las que dejan entrar a las dos cuentas ' +
+      'del hogar y a nadie más.</p>' +
+      '<button class="btn btn-sm" id="copyRules">Copiar reglas</button>' +
+      '<pre class="code">' + esc(REGLAS) + '</pre></details>';
+  }
+
   function syncPanel() {
     var cfg = SY.getConfig(), u = SY.currentUser(), last = SY.lastPushed();
     var h = '';
@@ -770,10 +783,8 @@
            '<span class="mut">Sin este paso Google rechaza la entrada con "unauthorized-domain": ' +
            'GitHub Pages no viene autorizado de fábrica.</span></li>' +
            '<li><b>Compilación → Firestore Database → Crear base de datos</b> (modo producción).</li>' +
-           '<li>En <b>Reglas</b>, pega esto y publica: ' +
-           '<button class="btn btn-sm" id="copyRules">Copiar reglas</button>' +
-           '<pre class="code">' + esc(REGLAS) + '</pre>' +
-           'Con esto <i>solo tú</i> puedes leer y escribir tus datos.</li>' +
+           '<li>En <b>Reglas</b>, pega esto y publica:' + reglasBlock(true, 'Reglas de Firestore') +
+           'Con esto <i>solo tú</i> y quien invites a tu hogar pueden leer y escribir estos datos.</li>' +
            '<li>En <b>⚙ Configuración del proyecto → Tus apps → Web (&lt;/&gt;)</b>, registra la app y ' +
            'copia el bloque <code>firebaseConfig</code>. Pégalo aquí tal cual, con todo y los ' +
            '<code>import</code> y los comentarios: yo saco lo que sirve.</li>' +
@@ -794,7 +805,8 @@
            '<button class="btn btn-sm" id="copyDom">Copiar dominio</button></p>' +
            '<div class="df" style="padding:.6rem 0 0;border:0;flex-wrap:wrap">' +
            '<button class="btn btn-pri" id="syncIn">Entrar con Google</button>' +
-           '<button class="btn btn-danger btn-sm" id="syncForget">Olvidar configuración</button></div>';
+           '<button class="btn btn-danger btn-sm" id="syncForget">Olvidar configuración</button></div>' +
+           reglasBlock(false);
       return h;
     }
 
@@ -826,8 +838,12 @@
         '<h2 style="font-size:.95rem">Hogar compartido <span class="mut sm">para que los dos capturen en la misma base</span></h2>' +
         '<p class="sm">Cada quien entra con su propio correo y ve lo mismo: los movimientos de los dos, ' +
         'el plan, las deudas. Cada movimiento queda firmado con quién lo registró.</p>' +
+        '<p class="sm"><b>Antes de crear el hogar, publica estas reglas.</b> Las de tu proyecto son ' +
+        'las viejas, de cuando la app guardaba todo bajo tu usuario: con ellas Firestore rechaza el ' +
+        'hogar con "permiso denegado".</p>' +
+        reglasBlock(true, 'Paso 1 · Reglas de Firestore (cópialas y publícalas)') +
         '<div class="df" style="padding:.5rem 0 0;border:0;flex-wrap:wrap">' +
-        '<button class="btn btn-pri btn-sm" id="hogarNuevo">Crear nuestro hogar</button></div>' +
+        '<button class="btn btn-pri btn-sm" id="hogarNuevo">Paso 2 · Crear nuestro hogar</button></div>' +
         '<p class="sm mut" style="margin:.7rem 0 .3rem">¿Te pasaron un código? Pégalo aquí para unirte:</p>' +
         '<div class="df" style="padding:0;border:0;flex-wrap:wrap">' +
         '<input id="hogarCodigo" placeholder="código del hogar" style="flex:1;min-width:200px">' +
@@ -858,6 +874,7 @@
       '<input id="hogarCorreo" type="email" placeholder="correo de Google de ella" style="flex:1;min-width:220px">' +
       '<button class="btn btn-sm btn-pri" id="hogarInvitar">Agregar al hogar</button>' +
       '<button class="btn btn-sm btn-danger" id="hogarSalir">Salir del hogar</button></div>' +
+      reglasBlock(false, 'Reglas de Firestore (si a alguien le dice "permiso denegado")') +
       '</div>';
   }
 
@@ -962,10 +979,15 @@
           loginSynced = true;
           /* Si ya perteneces a un hogar, manda el hogar: nada de bajar el
              estado completo encima de lo que los dos están capturando. */
-          SY.recuperarHogar().then(function (hg) {
-            if (hg) { firmarNuevos(); SY.escuchar(); if (document.getElementById('dlgSync').open) paintSync(''); }
-            else syncOnLogin();
-          }).catch(function () { syncOnLogin(); });
+          /* try: si esto revienta en seco (SDK a medias, red caída al arrancar)
+             se llevaba por delante el resto del manejador y la pantalla de Nube
+             se quedaba diciendo "entra con Google" con la sesión ya abierta. */
+          try {
+            SY.recuperarHogar().then(function (hg) {
+              if (hg) { firmarNuevos(); SY.escuchar(); if (document.getElementById('dlgSync').open) paintSync(''); }
+              else syncOnLogin();
+            }).catch(function () { syncOnLogin(); });
+          } catch (e) { syncOnLogin(); }
         }
         if (!ev.user) loginSynced = false;
         /* Firebase avisa "sin sesión" en cuanto arranca. Repintar ahí borraría

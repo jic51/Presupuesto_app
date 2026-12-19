@@ -335,3 +335,8 @@ pre.code { background: var(--surface-2); border: 1px solid var(--ring); border-r
 #dlgSyncBody code { background: var(--surface-3); border-radius: 4px; padding: .05rem .25rem; font-size: .9em; }
 
 .fuel-box { border: 1px dashed var(--ring); border-radius: 8px; padding: .5rem .6rem; background: var(--surface-2); }
+
+/* Las reglas de Firestore, plegadas: están siempre a mano sin estorbar. */
+details.rules { margin: .7rem 0; border: 1px solid var(--grid); border-radius: var(--radius); padding: .55rem .7rem; background: var(--surface-2); }
+details.rules > summary { cursor: pointer; font-weight: 600; font-size: .85rem; }
+details.rules .code { max-height: 220px; overflow: auto; margin: .5rem 0 0; }
