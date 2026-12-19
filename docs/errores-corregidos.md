@@ -172,3 +172,14 @@ cada semestre— salió otra tanda:
 | 67 | No había forma de comprobar que las reglas quedaron bien antes de confiarle los datos. | Botón **Probar conexión**: escribe un documento de prueba, lo lee, lo borra y te dice qué pasó. |
 | 68 | Una llave de **cuenta de servicio** (acceso total al proyecto) se habría guardado en el navegador sin decir nada. | Se rechaza a propósito, explicando que esa no se pega en ningún lado. |
 | 69 | Si no configurabas la nube, nada te recordaba respaldar. | Aviso al abrir (una vez) cuando llevas 14 días sin respaldar o nunca lo has hecho, y "Respaldar" deja su marca de fecha. |
+
+## Octava ronda: hogar compartido y de dónde sale cada número
+
+| # | Lo que fallaba | Corrección |
+|---|---|---|
+| 70 | La nube guardaba **el estado completo en un solo documento**. Con dos personas capturando, el último en subir borraba lo del otro: ella registraba el súper, tú la gasolina, y uno de los dos desaparecía. | Cada movimiento es ahora su propio documento, firmado con quién lo registró. Dos personas pueden capturar a la vez sin pisarse; solo chocarían editando el mismo movimiento, y ahí gana la edición más reciente. |
+| 71 | No había forma de que dos cuentas vieran lo mismo: las reglas ataban los datos a un solo `uid`. | Hogar compartido: se invita por correo, se entra con un código, y las reglas dejan entrar solo a los correos de la lista. Cada quien usa su cuenta de Google. |
+| 72 | Al crear el hogar, lo que ya estaba capturado se marcaba como "ya subido" sin haberse subido: el otro nunca lo veía. | Solo se marca como subido lo que de verdad vino del hogar, y al crear el hogar se suben de una vez los movimientos que ya tenías. |
+| 73 | **Los traspasos entre cuentas propias inflaban el ingreso.** La app solo reconocía `Transfer S50 TO S20`; MACU los escribe de cinco formas más (`Home Banking Transfer`, `Transfer To S20`, `Transfer From S50`, `Overdraft Transfer`). Todo lo demás entraba como ingreso o como gasto. | Vocabulario completo, y en los dos sentidos: entre dos cuentas que la app lleva, es interno. Un pago por Zelle de otra persona sigue contando como ingreso, porque ese sí es dinero que entró. |
+| 74 | Un ingreso de $32,000 en un mes de $3,600 no se podía explicar sin revisar movimiento por movimiento. | Panel **"De dónde sale el ingreso"**: cada peso con su nombre, cuánto es sueldo de verdad, cuánto es dudoso (traspasos, préstamos, depósitos sin identificar) y cuánto quedaría limpio. Botón "No es ingreso" con Deshacer. |
+| 75 | La columna Vivienda mostraba $181 cuando la renta es de $1,215, sin explicar por qué. | Si el mes no tiene ningún pago de renta registrado, la app lo dice: se pagó desde otra cuenta que la app no tiene, y hay que registrarla o subir ese estado. |

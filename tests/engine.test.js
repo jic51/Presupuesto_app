@@ -397,6 +397,34 @@ console.log('\n── Efectivo contra deuda');
      'una deuda con saldo pero sin tasa se reclama: sin APR no hay orden de pago');
 })();
 
+console.log('\n── Auditoría: de dónde sale el ingreso');
+(function () {
+  var st = S.emptyState();
+  [['2025-01-03', 'income', 1166.41, '1.1', 'Deposit Merit Medica-OSV'],
+   ['2025-01-17', 'income', 1163.35, '1.1', 'Deposit Merit Medica-OSV'],
+   ['2025-01-10', 'income', 1090.50, '1.4', 'Deposit Home Banking MACU: Payment from ZELLE'],
+   ['2025-01-15', 'income', 14000,   '1.5', 'Deposit Home Banking Transfer From S20'],
+   ['2025-01-20', 'income', 10000,   '1.7', 'New Loan 0001'],
+   ['2025-01-22', 'expense', 9000,   '9.1', 'Withdrawal Home Banking Transfer To S20']].forEach(function (a) {
+    st.transactions.push(S.normalizeTx({ date: a[0], type: a[1], amount: a[2], subId: a[3], merchant: a[4], account: 'macu_checking' }));
+  });
+  var a = E.audit(st, '2025-01');
+  ok(a.income.total === 27420.26, 'suma todo lo que la app está contando como ingreso');
+  ok(a.income.sueldo === 2329.76, 'separa el sueldo de verdad');
+  ok(a.income.dudoso === 24000, 'y señala los $24,000 que no son ganancia');
+  ok(a.income.limpio === 3420.26, 'dejando el ingreso limpio del mes');
+  var zelle = a.income.rows.filter(function (r) { return /ZELLE/.test(r.merchant); })[0];
+  ok(!zelle.sospechoso, 'un pago por Zelle de otra persona NO se marca como traspaso tuyo');
+  var traspaso = a.income.rows.filter(function (r) { return /Transfer From S20/.test(r.merchant); })[0];
+  ok(traspaso.sospechoso && /transfer/.test(traspaso.porque.join(' ')), 'pero un traspaso entre tus cuentas sí');
+  ok(a.gastosRaros.length === 1 && a.gastosRaros[0].amount === 9000, 'y también encuentra el traspaso contado como gasto');
+  ok(a.renta.hay === false, 'avisa que ese mes no tiene ningún pago de renta registrado');
+
+  var conRenta = S.emptyState();
+  conRenta.transactions.push(S.normalizeTx({ date: '2026-12-02', type: 'expense', amount: 1235, subId: '2.1', merchant: 'SUMMERWOOD', account: 'macu_checking' }));
+  ok(E.audit(conRenta, '2026-12').renta.hay === true, 'y no lo dice cuando la renta sí está');
+})();
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));

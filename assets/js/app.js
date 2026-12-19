@@ -83,7 +83,8 @@
     } else if (tab === 'tMes') {
       document.getElementById('tMes').innerHTML =
         U.tiles(state, active) + U.reconcile(state, active) +
-        U.monthBreakdown(state, active) + U.ownerPanel(state, active) + U.merchants(state, active);
+        U.monthBreakdown(state, active) + U.auditPanel(state, active) +
+        U.ownerPanel(state, active) + U.merchants(state, active);
     } else if (tab === 'tDeuda') {
       document.getElementById('tDeuda').innerHTML = P.debtPanel(state, active);
       wireChart();
@@ -232,14 +233,26 @@
     if (!tx) return;
     var i = state.transactions.findIndex(function (x) { return x.id === tx.id; });
     var mk = E.monthKey(tx.date);
-    if (i >= 0) { state.transactions[i] = tx; toast('Movimiento actualizado.'); }
-    else { state.transactions.push(tx); toast('Guardado en ' + E.monthLabel(mk) + ', semana ' + E.weekOfMonth(tx.date) + '.'); }
+    /* Firma: quién lo capturó y cuándo. Sin esto, en un hogar de dos no se
+       puede saber de quién es el movimiento ni cuál edición es la buena. */
+    tx.updatedAt = new Date().toISOString();
+    var yo = SY && SY.currentUser && SY.currentUser();
+    if (i >= 0) {
+      tx.porUid = state.transactions[i].porUid || (yo && yo.uid) || null;
+      tx.porNombre = state.transactions[i].porNombre || (yo ? (yo.displayName || yo.email) : '');
+      state.transactions[i] = tx; toast('Movimiento actualizado.');
+    }
+    else {
+      tx.porUid = (yo && yo.uid) || null;
+      tx.porNombre = yo ? (yo.displayName || yo.email || '') : '';
+      state.transactions.push(tx); toast('Guardado en ' + E.monthLabel(mk) + ', semana ' + E.weekOfMonth(tx.date) + '.');
+    }
     if (MONTHS.indexOf(mk) >= 0 && mk !== active) { active = mk; }
     persist(); clearForm(); render();
   });
 
   document.addEventListener('click', function (ev) {
-    var t = ev.target.closest('[data-tab],[data-del],[data-edit],[data-quick],[data-drill],[data-goto],[data-debt],button');
+    var t = ev.target.closest('[data-tab],[data-del],[data-edit],[data-quick],[data-drill],[data-goto],[data-debt],[data-quitar],[data-noing],button');
     if (!t) return;
 
     if (t.dataset.tab) { tab = t.dataset.tab; drill = null; render(); return; }
@@ -300,6 +313,55 @@
       } catch (e) { toast(e.message, 12000); }
       return;
     }
+    if (t.id === 'hogarNuevo') {
+      SY.crearHogar('Nuestra casa').then(function (hg) {
+        firmarNuevos();
+        /* Sube lo que ya tienes de una vez: el hogar nace con tu historia
+           dentro, no vacío esperando el siguiente cambio. */
+        return SY.pushHogar(state).then(function (r) {
+          SY.escuchar();
+          paintSync('Hogar creado con ' + r.subidos + ' movimiento(s) tuyos dentro. ' +
+                    'Agrega el correo de ella y pásale el código.');
+        });
+      }).catch(syncErr);
+      return;
+    }
+    if (t.id === 'hogarUnir') {
+      SY.unirseAHogar(document.getElementById('hogarCodigo').value).then(function () {
+        SY.escuchar();
+        paintSync('Listo: estás dentro del hogar. Lo que capture cada quien se ve en los dos.');
+      }).catch(syncErr);
+      return;
+    }
+    if (t.id === 'hogarInvitar') {
+      SY.invitar(document.getElementById('hogarCorreo').value).then(function (hg) {
+        paintSync('Agregada. Pásale el código ' + hg.id + ' para que lo pegue en su app.');
+      }).catch(syncErr);
+      return;
+    }
+    /* "No es ingreso": lo saca del mes sin preguntar dos veces, pero con
+       Deshacer a la mano. Es lo contrario de pelear con la tabla. */
+    if (t.dataset.noing) {
+      var idx = state.transactions.findIndex(function (x) { return x.id === t.dataset.noing; });
+      if (idx < 0) return;
+      var fuera = state.transactions.splice(idx, 1)[0];
+      persist(); render();
+      toast('Quitado: ' + (fuera.merchant || fuera.subId) + ' (' + E.money(fuera.amount) + ') ya no cuenta como tuyo.', 9000, function () {
+        state.transactions.splice(idx, 0, fuera); persist(); render();
+      });
+      return;
+    }
+    if (t.dataset.quitar) {
+      if (!confirm('¿Quitar a ' + t.dataset.quitar + ' del hogar? Dejará de ver y de capturar aquí.')) return;
+      SY.quitarMiembro(t.dataset.quitar).then(function () { paintSync('Listo, ya no está en el hogar.'); }).catch(syncErr);
+      return;
+    }
+    if (t.id === 'hogarSalir') {
+      if (!confirm('Salir del hogar deja tus movimientos en este dispositivo, pero dejas de ver y de subir lo compartido. ¿Seguir?')) return;
+      SY.salirDelHogar().then(function () { paintSync('Saliste del hogar.'); });
+      return;
+    }
+    if (t.id === 'copyHogar') { copyText((SY.hogarLocal() || {}).id || '', 'Código copiado: mándaselo y que lo pegue en su app, en Nube → Unirme.'); return; }
     if (t.id === 'copyDom')   { copyText(location.hostname || 'localhost', 'Dominio copiado: pégalo en Firebase → Authentication → Settings.'); return; }
     if (t.id === 'copyRules') { copyText(REGLAS, 'Reglas copiadas: pégalas en Firestore → Reglas y pulsa Publicar.'); return; }
     if (t.id === 'syncTest') {
@@ -315,7 +377,17 @@
     }
     if (t.id === 'syncIn')   { toast('Abriendo la ventana de Google…', 6000); SY.signIn().then(function () { paintSync(''); }).catch(syncErr); return; }
     if (t.id === 'syncOut')  { SY.signOut().then(function () { loginSynced = false; paintSync('Sesión cerrada. Tus datos siguen aquí.'); syncBadge(); }); return; }
-    if (t.id === 'syncUp')   { syncUp(); return; }
+    if (t.id === 'syncUp')   {
+      if (SY.hogarLocal()) {
+        SY.pushHogar(state).then(function (r) {
+          paintSync(r.subidos || r.borrados
+            ? 'Subidos ' + r.subidos + ' movimiento(s)' + (r.borrados ? ' y ' + r.borrados + ' borrado(s)' : '') + ' al hogar.'
+            : 'Ya estaba todo arriba.');
+        }).catch(syncErr);
+        return;
+      }
+      syncUp(); return;
+    }
     if (t.id === 'syncDown') { syncDown(); return; }
     if (t.id === 'dlgImpCancel') {
       document.getElementById('dlgImport').close(); impBatch = null;
@@ -586,6 +658,8 @@
       }
       guardados++;
     });
+    /* Lo importado también lleva firma: en el hogar se ve quién subió cuál estado. */
+    firmarNuevos();
     document.getElementById('dlgImport').close();
     impBatch = null;
     MONTHS = browsableMonths();
@@ -600,12 +674,31 @@
   /* ======================= COPIA EN LA NUBE ======================= */
   /* Firebase es opcional y perezoso: si no lo activas, su SDK ni se descarga.
      La app nunca depende de la nube para funcionar. */
+  /* Dos espacios: tu copia personal (solo tú) y el hogar (los correos que
+     estén en su lista). Nadie más, ni siquiera otro usuario con sesión. */
   var REGLAS = [
     'rules_version = "2";',
     'service cloud.firestore {',
     '  match /databases/{database}/documents {',
+    '',
     '    match /usuarios/{uid}/{documento=**} {',
     '      allow read, write: if request.auth != null && request.auth.uid == uid;',
+    '    }',
+    '',
+    '    match /hogares/{hogar} {',
+    '      function miembro() {',
+    '        return request.auth != null &&',
+    '               request.auth.token.email.lower() in resource.data.correos;',
+    '      }',
+    '      allow read, update: if miembro();',
+    '      allow create: if request.auth != null &&',
+    '        request.auth.token.email.lower() in request.resource.data.correos;',
+    '',
+    '      match /{documento=**} {',
+    '        allow read, write: if request.auth != null &&',
+    '          request.auth.token.email.lower() in',
+    '          get(/databases/$(database)/documents/hogares/$(hogar)).data.correos;',
+    '      }',
     '    }',
     '  }',
     '}'
@@ -660,17 +753,102 @@
       return h;
     }
 
+    h += hogarPanel(u);
     h += '<p class="sm">Sesión de <b>' + esc(u.email || u.uid) + '</b>. ' +
          (last ? 'Última subida: ' + esc(new Date(last.at).toLocaleString('es-MX')) + ' · ' + last.count + ' movimientos.'
                : 'Todavía no has subido nada.') + '</p>' +
          '<div id="syncMsg" class="note info sm" style="margin:.6rem 0"><span class="ic">i</span><span>' +
-         'Cada cambio se sube solo unos segundos después. Aquí puedes forzarlo o traer lo de la nube.</span></div>' +
+         (SY.hogarLocal()
+           ? 'En hogar compartido cada movimiento viaja solo, firmado con quién lo capturó: los dos pueden registrar al mismo tiempo sin borrarse.'
+           : 'Cada cambio se sube solo unos segundos después. Aquí puedes forzarlo o traer lo de la nube.') + '</span></div>' +
          '<div class="df" style="padding:.6rem 0 0;border:0;flex-wrap:wrap">' +
          '<button class="btn btn-pri" id="syncUp">Subir ahora</button>' +
-         '<button class="btn" id="syncDown">Traer de la nube</button>' +
+         (SY.hogarLocal() ? '' : '<button class="btn" id="syncDown">Traer de la nube</button>') +
          '<button class="btn btn-sm" id="syncTest">Probar conexión</button>' +
          '<button class="btn btn-sm" id="syncOut">Cerrar sesión</button></div>';
     return h;
+  }
+
+  /* ---------------------------------------------------------------
+     HOGAR COMPARTIDO
+     Dos cuentas de Google, una sola base. Cada movimiento queda firmado con
+     quién lo capturó, así que se suma sin confundirse y sin pisarse.
+     --------------------------------------------------------------- */
+  function hogarPanel(u) {
+    var hg = SY.hogarLocal();
+    if (!hg) {
+      return '<div class="card" style="box-shadow:none;border:1px solid var(--grid);margin:0 0 .9rem">' +
+        '<h2 style="font-size:.95rem">Hogar compartido <span class="mut sm">para que los dos capturen en la misma base</span></h2>' +
+        '<p class="sm">Cada quien entra con su propio correo y ve lo mismo: los movimientos de los dos, ' +
+        'el plan, las deudas. Cada movimiento queda firmado con quién lo registró.</p>' +
+        '<div class="df" style="padding:.5rem 0 0;border:0;flex-wrap:wrap">' +
+        '<button class="btn btn-pri btn-sm" id="hogarNuevo">Crear nuestro hogar</button></div>' +
+        '<p class="sm mut" style="margin:.7rem 0 .3rem">¿Te pasaron un código? Pégalo aquí para unirte:</p>' +
+        '<div class="df" style="padding:0;border:0;flex-wrap:wrap">' +
+        '<input id="hogarCodigo" placeholder="código del hogar" style="flex:1;min-width:200px">' +
+        '<button class="btn btn-sm" id="hogarUnir">Unirme</button></div>' +
+        '</div>';
+    }
+    var correos = hg.correos || [];
+    var miembros = hg.miembros || {};
+    var dentro = {};
+    Object.keys(miembros).forEach(function (uid) { dentro[String(miembros[uid].correo || '').toLowerCase()] = miembros[uid]; });
+    var filas = correos.map(function (c) {
+      var m = dentro[c];
+      var yo = c === String(u.email || '').toLowerCase();
+      return '<tr><td>' + esc(c) + (yo ? ' <span class="badge b-ok">tú</span>' : '') + '</td>' +
+        '<td class="xs mut">' + (m ? 'dentro desde ' + esc(String(m.desde || '').slice(0, 10)) : 'invitada, falta que entre') + '</td>' +
+        '<td>' + (yo ? '' : '<button class="btn btn-sm btn-danger" data-quitar="' + attr(c) + '">Quitar</button>') + '</td></tr>';
+    }).join('');
+
+    return '<div class="card" style="box-shadow:none;border:1px solid var(--grid);margin:0 0 .9rem">' +
+      '<h2 style="font-size:.95rem">' + esc(hg.nombre || 'Nuestro hogar') +
+      '<span class="mut sm">' + (SY.escuchando() ? 'conectado en vivo' : 'sin escuchar todavía') + '</span></h2>' +
+      '<p class="sm">Código del hogar: <code>' + esc(hg.id) + '</code> ' +
+      '<button class="btn btn-sm" id="copyHogar">Copiar código</button></p>' +
+      '<table><tbody>' + filas + '</tbody></table>' +
+      '<p class="sm mut" style="margin:.7rem 0 .3rem">Para que ella entre: agrega aquí su correo de Google, ' +
+      'pásale el código y que lo pegue en su app (Nube → Unirme).</p>' +
+      '<div class="df" style="padding:0;border:0;flex-wrap:wrap">' +
+      '<input id="hogarCorreo" type="email" placeholder="correo de Google de ella" style="flex:1;min-width:220px">' +
+      '<button class="btn btn-sm btn-pri" id="hogarInvitar">Agregar al hogar</button>' +
+      '<button class="btn btn-sm btn-danger" id="hogarSalir">Salir del hogar</button></div>' +
+      '</div>';
+  }
+
+  /* Llega algo del hogar (de ella o de otro dispositivo tuyo): se une con lo
+     de aquí sin pisar nada y se repinta. */
+  var hogarAplicando = false;
+  function aplicarHogar(datos) {
+    if (!datos || !datos.movimientos) return;
+    hogarAplicando = true;
+    try {
+      var antes = state.transactions.length;
+      var remotos = datos.movimientos.map(function (d) { return S.normalizeTx(d); }).filter(Boolean);
+      state.transactions = SY.mergeTx(state.transactions, remotos, datos.borrados || []);
+      if (datos.config) {
+        var mio = SY.configOf(state);
+        mio.at = (state.settings || {}).updatedAt || null;
+        var cfg = SY.mergeConfig(mio, datos.config);
+        SY.CONFIG_KEYS.forEach(function (k) {
+          if (k === 'settings') {
+            state.settings = Object.assign({}, state.settings, cfg.settings || {}, { activeMonth: active });
+          } else if (cfg[k] !== undefined) state[k] = cfg[k];
+        });
+      }
+      /* Marcar como "ya está arriba" SOLO lo que de verdad vino del hogar.
+         Marcar todo incluiría lo que este dispositivo todavía no ha subido —
+         y entonces no se subiría nunca: el otro jamás lo vería. */
+      SY.marcarSincronizado(remotos);
+      S.save(state);
+      /* Y si aquí hay algo que allá no está, se sube ahora. */
+      if (state.transactions.length > remotos.length) SY.pushSoon(state, 800);
+      MONTHS = browsableMonths();
+      if (MONTHS.indexOf(active) < 0) active = pickActiveMonth();
+      render();
+      var dif = state.transactions.length - antes;
+      if (dif > 0) toast(dif + ' movimiento(s) nuevos del hogar.', 5000);
+    } finally { hogarAplicando = false; }
   }
 
   function paintSync(msg) {
@@ -696,6 +874,15 @@
       navigator.clipboard.writeText(txt).then(function () { toast(ok, 6000); }).catch(viejo);
     } else { viejo(); }
   }
+  /* Pone tu firma en lo que todavía no la tiene (importaciones, datos viejos). */
+  function firmarNuevos() {
+    var yo = SY && SY.currentUser && SY.currentUser();
+    if (!yo) return;
+    state.transactions.forEach(function (t) {
+      if (!t.porUid) { t.porUid = yo.uid; t.porNombre = yo.displayName || yo.email || ''; }
+    });
+  }
+
   /* --------- estado visible de la nube ---------
      Un respaldo que falla en silencio es peor que no tenerlo: el botón "Nube"
      lleva un punto de color que dice si estás al día, si falta subir algo o si
@@ -708,9 +895,11 @@
     if (SY.getConfig()) {
       if (!SY.currentUser()) { st = 'cfg'; t = 'Configurada, pero falta entrar con Google'; }
       else {
-        var last = SY.lastPushed();
+        var hg = SY.hogarLocal(), last = SY.lastPushed();
         if (last && last.hash === SY.hashState(state)) {
-          st = 'on'; t = 'Al día en la nube · ' + new Date(last.at).toLocaleString('es-MX');
+          st = 'on';
+          t = (hg ? 'Hogar "' + (hg.nombre || 'compartido') + '" al día · ' : 'Al día en la nube · ') +
+              new Date(last.at).toLocaleString('es-MX');
         } else { st = 'pend'; t = 'Hay cambios que todavía no suben'; }
       }
     }
@@ -724,7 +913,15 @@
     SY.on(function (ev) {
       if (ev.type === 'auth') {
         syncLastError = '';
-        if (ev.user && !loginSynced) { loginSynced = true; syncOnLogin(); }
+        if (ev.user && !loginSynced) {
+          loginSynced = true;
+          /* Si ya perteneces a un hogar, manda el hogar: nada de bajar el
+             estado completo encima de lo que los dos están capturando. */
+          SY.recuperarHogar().then(function (hg) {
+            if (hg) { firmarNuevos(); SY.escuchar(); if (document.getElementById('dlgSync').open) paintSync(''); }
+            else syncOnLogin();
+          }).catch(function () { syncOnLogin(); });
+        }
         if (!ev.user) loginSynced = false;
         /* Firebase avisa "sin sesión" en cuanto arranca. Repintar ahí borraría
            el mensaje de "configuración guardada" que acabas de leer, así que
@@ -734,6 +931,8 @@
         else if (abierto && hadUser) paintSync('Sesión cerrada. Tus datos siguen aquí.');
         hadUser = !!ev.user;
       }
+      if (ev.type === 'hogar')    { aplicarHogar(ev.datos); }
+      if (ev.type === 'miembros') { if (document.getElementById('dlgSync').open) paintSync(''); }
       if (ev.type === 'pushed') syncLastError = '';
       if (ev.type === 'error') { syncLastError = (ev.error && ev.error.message) || String(ev.error); syncErr(ev.error); }
       syncBadge();

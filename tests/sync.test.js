@@ -114,6 +114,51 @@ catch (e) { ok(/No encontré/.test(e.message), 'con texto cualquiera dice que co
 try { SY.parseConfig('{ projectId: "p", appId: "q" }'); ok(false, 'sin apiKey debe fallar'); }
 catch (e) { ok(/apiKey/.test(e.message), 'si falta apiKey lo nombra'); }
 
+console.log('\n── Hogar compartido: dos personas, una sola base');
+(function () {
+  var jose = { id: 't1', date: '2026-12-05', subId: '5.1', amount: 48.10, merchant: "SAM'S", account: 'macu_checking',
+               porUid: 'uid-jose', porNombre: 'Jose', updatedAt: '2026-12-05T10:00:00Z' };
+  var anto = { id: 't2', date: '2026-12-07', subId: '3.1', amount: 120, merchant: 'RANCHO', account: 'esposa_card',
+               porUid: 'uid-anto', porNombre: 'Antonella', updatedAt: '2026-12-07T10:00:00Z' };
+
+  /* Lo esencial: capturar al mismo tiempo SUMA, no pisa. */
+  var enJose = SY.mergeTx([jose], [anto], []);
+  var enAnto = SY.mergeTx([anto], [jose], []);
+  ok(enJose.length === 2 && enAnto.length === 2, 'cada quien termina con los dos movimientos');
+  ok(enJose[0].porNombre === 'Jose' && enJose[1].porNombre === 'Antonella', 'y cada uno conserva quién lo registró');
+
+  /* Si los dos editan el MISMO movimiento, gana el más reciente. */
+  var corregido = Object.assign({}, jose, { amount: 50, updatedAt: '2026-12-08T10:00:00Z' });
+  ok(SY.mergeTx([jose], [corregido], [])[0].amount === 50, 'una corrección posterior del otro gana');
+  ok(SY.mergeTx([corregido], [jose], [])[0].amount === 50, 'y no se deshace al revés');
+
+  /* Borrar de un lado borra del otro, pero no pisa una edición posterior. */
+  ok(SY.mergeTx([jose, anto], [], [{ id: 't2', at: '2026-12-09T00:00:00Z' }]).length === 1,
+     'lo que el otro borró desaparece aquí');
+  ok(SY.mergeTx([corregido], [], [{ id: 't1', at: '2026-12-06T00:00:00Z' }]).length === 1,
+     'pero un borrado viejo no se lleva una corrección nueva');
+
+  /* Solo se sube lo que cambió. */
+  var mapa = SY.hashMap([jose, anto]);
+  ok(SY.diffTx(mapa, [jose, anto]).upserts.length === 0, 'si nada cambió no se sube nada');
+  ok(SY.diffTx(mapa, [jose, corregido]).upserts.length === 1, 'editado: solo ese se sube');
+  ok(SY.diffTx(mapa, [jose]).deletes[0] === 't2', 'borrado aquí: se borra allá');
+
+  /* El plan es uno solo: gana el más reciente, pero los saldos capturados se suman. */
+  var mio  = { at: '2026-12-01T00:00:00Z', planOverrides: { global: { '3.1': 1 } },
+               cashBalances: { macu_mm: { balance: 2316.73, at: '2026-12-01T00:00:00Z' } }, debtSnapshots: [] };
+  var suyo = { at: '2026-12-09T00:00:00Z', planOverrides: { global: { '3.1': 2 } },
+               cashBalances: { esposa_banco: { balance: 500, at: '2026-12-09T00:00:00Z' } }, debtSnapshots: [] };
+  var u = SY.mergeConfig(mio, suyo);
+  ok(u.planOverrides.global['3.1'] === 2, 'en los topes gana el cambio más reciente');
+  ok(u.cashBalances.macu_mm && u.cashBalances.esposa_banco, 'pero los saldos de los dos conviven, no se borran');
+
+  var cfg = SY.configOf({ transactions: [1, 2, 3], settings: { activeMonth: '2026-12', paydayWeekday: 4 }, planOverrides: {} });
+  ok(cfg.transactions === undefined, 'el plan compartido no arrastra los movimientos');
+  ok(cfg.settings.activeMonth === undefined && cfg.settings.paydayWeekday === 4,
+     'ni el mes que cada quien está viendo en su pantalla');
+})();
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));

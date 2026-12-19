@@ -735,6 +735,71 @@
   }
 
   /* ---------------------------------------------------------------
+     AUDITORÍA DEL MES: ¿de dónde sale ese número?
+     Un ingreso de $32,000 en un mes en que ganaste $3,600 no es un error de
+     suma: es que entraron como "ingreso" cosas que no son ganancia —
+     traspasos entre tus propias cuentas, el desembolso de un préstamo,
+     devoluciones. Esto los saca a la luz uno por uno, con su monto, para
+     que los quites en dos clics en vez de desconfiar de toda la app.
+     --------------------------------------------------------------- */
+  var TRASPASO_RE = /\b(transfer|traspaso|home\s*banking|overdraft|xfer|a2a)\b/i;
+
+  function audit(state, mKey) {
+    var txs = (state.transactions || []).filter(function (t) { return monthKey(t.date) === mKey; });
+    var deCat = function (t) { return (CFG.itemsById[t.subId] || {}).catId; };
+
+    var ingresos = txs.filter(function (t) { return deCat(t) === '1'; })
+      .sort(function (a, b) { return b.amount - a.amount; });
+
+    /* El sueldo marca la escala: un "ingreso" varias veces mayor que tu
+       cheque típico casi nunca es sueldo. */
+    var cheques = ingresos.filter(function (t) { return t.subId === '1.1' || t.subId === '1.6'; })
+      .map(function (t) { return t.amount; }).sort(function (a, b) { return a - b; });
+    var tipico = cheques.length ? cheques[Math.floor(cheques.length / 2)] : 0;
+
+    function marca(t) {
+      var por = [];
+      /* "Payment from ZELLE" también dice "home banking", pero ese sí es dinero
+         que entró de otra persona: no es traspaso tuyo. */
+      var esApp = /\b(zelle|venmo|cash\s*app|paypal)\b/i.test(t.merchant || '');
+      if (!esApp && TRASPASO_RE.test(t.merchant || '')) por.push('dice "transfer": parece dinero tuyo cambiando de cuenta');
+      if (t.subId === '1.7') por.push('depósito sin identificar');
+      if (t.subId === '1.9') por.push('dinero prestado, no ganado');
+      if (tipico && t.amount > tipico * 3 && t.subId !== '1.2' && t.subId !== '1.3') {
+        por.push('es ' + Math.round(t.amount / tipico) + ' veces tu cheque típico (' + money(tipico) + ')');
+      }
+      return por;
+    }
+
+    var filas = ingresos.map(function (t) {
+      var por = marca(t);
+      return { id: t.id, date: t.date, subId: t.subId, name: (CFG.itemsById[t.subId] || {}).name || t.subId,
+               merchant: t.merchant, amount: r2(t.amount), sospechoso: por.length > 0, porque: por };
+    });
+
+    var sueldo = r2(sum(ingresos.filter(function (t) { return t.subId === '1.1' || t.subId === '1.6'; }, 0), function (t) { return t.amount; }));
+    var total  = r2(sum(ingresos, function (t) { return t.amount; }));
+    var dudoso = r2(sum(filas.filter(function (f) { return f.sospechoso; }), function (f) { return f.amount; }));
+
+    /* Gastos que también huelen a traspaso: inflan "auto y resto" igual. */
+    var gastosRaros = txs.filter(function (t) {
+      return ['2','3','4','5','6','7','8','9'].indexOf(deCat(t)) >= 0 &&
+             TRASPASO_RE.test(t.merchant || '') && !/\b(zelle|venmo|cash\s*app|paypal)\b/i.test(t.merchant || '');
+    }).sort(function (a, b) { return b.amount - a.amount; })
+      .map(function (t) { return { id: t.id, date: t.date, subId: t.subId, merchant: t.merchant, amount: r2(t.amount) }; });
+
+    /* La renta es el gasto más grande de la casa: si no aparece, no es que
+       no se pagara, es que se pagó desde una cuenta que la app no tiene. */
+    var renta = txs.filter(function (t) { return t.subId === '2.1'; });
+    return {
+      income: { rows: filas, total: total, sueldo: sueldo, otros: r2(total - sueldo), dudoso: dudoso,
+                limpio: r2(total - dudoso), tipico: tipico },
+      gastosRaros: gastosRaros,
+      renta: { hay: renta.length > 0, monto: r2(sum(renta, function (t) { return t.amount; })) }
+    };
+  }
+
+  /* ---------------------------------------------------------------
      QUIÉN PUSO Y QUIÉN GASTÓ
      Cada cuenta tiene dueño: tuya, de ella, o la conjunta. Con eso se puede
      ver de dónde salió el dinero del mes sin inventar nada: lo dice la
@@ -956,7 +1021,8 @@
     fundMonthly: fundMonthly, fundsTotalMonthly: fundsTotalMonthly, fundsState: fundsState,
     rollup: rollup, cashflow: cashflow, amortize: amortize, whatIf: whatIf,
     trailing: trailing, cutPlan: cutPlan, merchantReport: merchantReport, fuelReport: fuelReport,
-    householdDebt: householdDebt, cashPosition: cashPosition, ownerSplit: ownerSplit, alerts: alerts
+    householdDebt: householdDebt, cashPosition: cashPosition, ownerSplit: ownerSplit,
+    audit: audit, alerts: alerts
   };
 
   root.FinEngine = API;

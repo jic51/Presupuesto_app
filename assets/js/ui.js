@@ -183,6 +183,12 @@
       return head + '<div class="empty">Sin movimientos en ' + esc(E.monthLabel(mKey)) +
         '.<br>Captura tu primer cheque o recibo en el formulario.</div></div>';
     }
+    /* Si en el hogar capturan dos personas, cada movimiento dice quién lo
+       registró. Con una sola mano sería ruido, así que no aparece. */
+    var firmas = {};
+    txs.forEach(function (t) { if (t.porNombre) firmas[t.porNombre] = 1; });
+    var variasManos = Object.keys(firmas).length > 1;
+
     var rows = txs.map(function (t) {
       var it = CFG.itemsById[t.subId] || { name: '?' };
       var acc = CFG.accountById[t.account] || { short: t.account, affectsDebt: null };
@@ -194,7 +200,8 @@
           '<br><span class="xs mut">' + esc(t.subId + ' ' + it.name) + '</span>' +
           '<br><span class="xs" style="color:' + (acc.affectsDebt ? 'var(--critical-text)' : 'var(--ink-2)') + '">' + esc(acc.short) +
           (acc.affectsDebt ? ' · sube deuda' : '') + '</span>' +
-          (t.note ? '<br><span class="xs mut">' + esc(t.note) + '</span>' : '') + '</td>' +
+          (t.note ? '<br><span class="xs mut">' + esc(t.note) + '</span>' : '') +
+          (variasManos && t.porNombre ? '<br><span class="xs mut">lo registró ' + esc(String(t.porNombre).split(' ')[0]) + '</span>' : '') + '</td>' +
         '<td class="num ' + (isIn ? 'pos' : '') + '">' + (isIn ? '+' : '') + M(t.amount) + '</td>' +
         '<td style="white-space:nowrap">' +
           '<button class="btn btn-sm" data-edit="' + attr(t.id) + '" title="Editar">✎</button> ' +
@@ -246,6 +253,58 @@
       '<th>Categoría / sub-ítem</th><th>Detalle</th><th class="num">Mín. plan</th><th class="num">Máx. plan</th>' +
       '<th class="num">Real</th><th class="num">Diferencia</th><th>Estado</th>' +
       '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div></div>';
+  }
+
+  /* ======================= DE DÓNDE SALE CADA NÚMERO ======================= */
+  function auditPanel(state, mKey) {
+    var a = E.audit(state, mKey);
+    if (!a.income.rows.length && !a.gastosRaros.length) return '';
+
+    var filas = a.income.rows.map(function (r) {
+      return '<tr' + (r.sospechoso ? ' class="now"' : '') + '>' +
+        '<td class="xs">' + esc(r.date.slice(5)) + '</td>' +
+        '<td><span class="b">' + esc(r.merchant || '—') + '</span>' +
+          '<br><span class="xs mut">' + esc(r.subId + ' ' + r.name) + '</span>' +
+          (r.porque.length ? '<br><span class="xs" style="color:var(--warning-text)">' + esc(r.porque.join(' · ')) + '</span>' : '') + '</td>' +
+        '<td class="num b ' + (r.sospechoso ? '' : 'pos') + '">' + M(r.amount) + '</td>' +
+        '<td style="white-space:nowrap">' +
+          (r.sospechoso ? '<button class="btn btn-sm btn-danger" data-noing="' + attr(r.id) + '" title="Quitarlo del ingreso">No es ingreso</button> ' : '') +
+          '<button class="btn btn-sm" data-edit="' + attr(r.id) + '" title="Reclasificar">✎</button></td></tr>';
+    }).join('');
+
+    var raros = a.gastosRaros.length
+      ? '<h3 class="sm" style="margin:.9rem 0 .3rem">Gastos que parecen traspasos</h3>' +
+        '<div class="tscroll"><table><tbody>' + a.gastosRaros.map(function (g) {
+          return '<tr><td class="xs">' + esc(g.date.slice(5)) + '</td><td>' + esc(g.merchant || '—') +
+            '<br><span class="xs mut">' + esc(g.subId) + '</span></td><td class="num b">' + M(g.amount) + '</td>' +
+            '<td><button class="btn btn-sm btn-danger" data-noing="' + attr(g.id) + '">No es gasto</button></td></tr>';
+        }).join('') + '</tbody></table></div>'
+      : '';
+
+    return '<div class="card"><h2>De dónde sale el ingreso de ' + esc(E.monthLabel(mKey)) +
+      '<span class="mut sm">cada peso, con su nombre</span></h2>' +
+      '<div class="tiles" style="margin:0 0 .7rem">' +
+        '<div class="tile"><div class="lab">Lo que suma la app</div><div class="val">' + M(a.income.total) + '</div>' +
+          '<div class="hint">todo lo de la categoría 1</div></div>' +
+        '<div class="tile fine"><div class="lab">Sueldo de verdad</div><div class="val pos">' + M(a.income.sueldo) + '</div>' +
+          '<div class="hint">cheques de nómina del mes</div></div>' +
+        '<div class="tile ' + (a.income.dudoso > 0 ? 'alarm' : '') + '"><div class="lab">Dudoso</div><div class="val">' + M(a.income.dudoso) + '</div>' +
+          '<div class="hint">' + (a.income.dudoso > 0 ? 'traspasos, préstamos o sin identificar' : 'nada raro') + '</div></div>' +
+        '<div class="tile"><div class="lab">Ingreso limpio</div><div class="val">' + M(a.income.limpio) + '</div>' +
+          '<div class="hint">lo que quedaría si quitas lo dudoso</div></div>' +
+      '</div>' +
+      (a.income.dudoso > 0
+        ? '<div class="hint-box">Lo marcado en amarillo <b>no es dinero que ganaste</b>: es dinero tuyo cambiando de cuenta, prestado, ' +
+          'o un depósito que nunca identificaste. "No es ingreso" lo quita del mes (con Deshacer, por si te equivocas).</div>'
+        : '') +
+      '<div class="tscroll"><table><thead><tr><th>Día</th><th>De dónde</th><th class="num">Monto</th><th></th></tr></thead>' +
+      '<tbody>' + filas + '</tbody></table></div>' + raros +
+      (!a.renta.hay
+        ? '<div class="hint-box" style="margin-top:.8rem">En ' + esc(E.monthLabel(mKey)) + ' <b>no hay ningún pago de renta</b> registrado. ' +
+          'Si la pagaron desde la cuenta de tu esposa, desde la conjunta o en efectivo, la columna "Vivienda" solo puede ' +
+          'mostrar la luz y los seguros: regístrala a mano en <b>2.1</b> o sube el estado de esa cuenta.</div>'
+        : '') +
+      '</div>';
   }
 
   /* ======================= QUIÉN PUSO Y QUIÉN GASTÓ ======================= */
@@ -331,7 +390,7 @@
     esc: esc, attr: attr, pct: pct, badge: badge, signed: signed, cls: cls, barCls: barCls,
     tiles: tiles, notes: notes, weekTraffic: weekTraffic, captureForm: captureForm,
     txList: txList, monthBreakdown: monthBreakdown, reconcile: reconcile, merchants: merchants,
-    ownerPanel: ownerPanel,
+    ownerPanel: ownerPanel, auditPanel: auditPanel,
     weekCap: weekCap
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

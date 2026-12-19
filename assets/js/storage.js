@@ -107,7 +107,13 @@
       gallons: Number(t.gallons) > 0 ? Number(t.gallons) : null,
       imported: !!t.imported,
       needsReview: !!t.needsReview,
-      createdAt: t.createdAt || new Date().toISOString()
+      createdAt: t.createdAt || new Date().toISOString(),
+      /* Quién lo registró y cuándo se tocó por última vez. En un hogar con dos
+         personas esto es lo que distingue sus movimientos de los tuyos, y lo
+         que decide quién gana si los dos editan el mismo. */
+      updatedAt: t.updatedAt || t.createdAt || new Date().toISOString(),
+      porUid: t.porUid || null,
+      porNombre: t.porNombre || ''
     };
   }
   var LEGACY_MONTHS = { 'Ene': 1, 'Feb': 2, 'Mar': 3, 'Abr': 4, 'May': 5, 'Jun': 6, 'Jul': 7, 'Ago': 8, 'Sep': 9, 'Oct': 10, 'Nov': 11, 'Dic': 12 };

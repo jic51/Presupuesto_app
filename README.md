@@ -88,7 +88,7 @@ assets/js/storage.js    persistencia, migración desde la versión anterior, imp
 assets/js/ui.js         pestañas Hoy y Mes
 assets/js/ui-plan.js    pestañas Deudas, Plan e Histórico + gráfica
 assets/js/app.js        estado, eventos y arranque
-tests/                  287 pruebas que corren en Node, sin navegador
+tests/                  309 pruebas que corren en Node, sin navegador
 docs/                   diagnóstico financiero y lista de errores corregidos
 ```
 
@@ -174,6 +174,22 @@ servidor propio ni cuenta de nadie más.
   activas esto**. Si no lo activas, la app no hace ni una petición de red.
 - La configuración web de Firebase no es una contraseña: identifica el proyecto.
   Lo que protege los datos son las reglas.
+
+### Hogar compartido (dos personas, una sola base)
+
+En **Nube → Hogar compartido** se crea el hogar, se invita por correo y se entra con
+un código. Cada quien usa su propia cuenta de Google y ve lo mismo: movimientos, plan,
+deudas y fondos.
+
+- Cada movimiento es un documento propio **firmado con quién lo registró**, así que los
+  dos pueden capturar al mismo tiempo sin borrarse. Solo chocarían editando el mismo
+  movimiento, y ahí gana la edición más reciente.
+- Lo que uno borra desaparece en el otro, pero un borrado viejo nunca se lleva una
+  corrección nueva.
+- El plan (topes, fondos) es uno solo y gana el cambio más reciente; los **saldos de
+  cuentas capturados por cada quien se suman** en vez de pelearse.
+- En la lista de movimientos, cuando capturan dos personas, cada renglón dice quién lo
+  registró.
 
 Esto **no sustituye** al respaldo `.json`: una cuenta se puede perder igual que un
 navegador. Lo ideal son los dos.

@@ -56,6 +56,11 @@
   function R(re, subId, score, note) { return { re: re, subId: subId, score: score == null ? 1 : score, note: note || '' }; }
 
   /* Movimientos internos entre cuentas propias: nunca son gasto ni ingreso. */
+  /* "S50 TO S20", "Transfer To S20", "Transfer From S50": todas son dinero
+     tuyo cambiando de cajón. Los préstamos (L01, L02) no entran aquí porque
+     antes gana la regla de pago a deuda. */
+  var ENTRE_MIAS = /\btransfer\s+(?:[SV]?\d+\s+)?(?:to|from)\s+[SV]?\d+\b/i;
+
   var INTERNAL = [
     { re: /\b(payment\s*[-–]?\s*thank\s*you|thank\s*you\s*for\s*your\s*payment|pymt\s*thank)\b/i, what: 'pago recibido en la tarjeta' },
     { re: /\b(online\s*banking\s*transfer|a2a\s*transfer|internal\s*transfer|transfer\s*(to|from)\s*(share|savings|checking|account)|xfer)\b/i, what: 'traspaso entre cuentas propias' },
@@ -63,7 +68,16 @@
     /* MACU mueve el dinero entre tus propias cuentas todo el tiempo:
        "Transfer S50 TO S20" es tu sueldo pasando de cheques a Money Market.
        Contarlo sería inventar un gasto y un ingreso que nunca existieron. */
-    { re: /\btransfer\s+S\d+\s+TO\s+S\d+\b/i, what: 'traspaso entre tus cuentas MACU' }
+    { re: /\btransfer\s+[SVL]?\d+\s+(to|from)\s+[SVL]?\d+\b/i, what: 'traspaso entre tus cuentas MACU' },
+    /* MACU escribe el mismo traspaso de varias formas según la cuenta y el
+       canal. Todas significan lo mismo: el dinero no entró ni salió de la
+       casa, solo cambió de cajón. Contarlas infla el ingreso Y el gasto.
+       Ojo: "Home Banking Transfer To Loan 02" NO cae aquí, porque antes gana
+       la regla de pago a deuda, que sí es dinero que sale de verdad. */
+    { re: /\bhome\s*banking\s*transfer\b/i,                      what: 'traspaso de banca en línea entre tus cuentas' },
+    { re: /\boverdraft\s*(protection\s*)?transfer\b/i,           what: 'traspaso por sobregiro entre tus cuentas' },
+    { re: /\btransfer\s*(to|from)\s*(money\s*market|mm\b|share|savings|checking|s\d+)/i, what: 'traspaso entre tus cuentas' },
+    { re: /\b(deposit|withdrawal)\s+transfer\b/i,                 what: 'traspaso entre tus cuentas' }
   ];
 
   var RULES = [
@@ -206,12 +220,15 @@
         if (!isCardFile) {
           /* Un traspaso a una deuda sí es un pago. */
           var hit = firstMatch(desc);
-          if (hit && /^10\./.test(hit.subId)) return done(hit.subId, hit.score, 'traspaso identificado', false);
+          if (hit && /^10\./.test(hit.subId)) return done(hit.subId, hit.score, hit.note || 'traspaso identificado', false);
           /* Entre dos cuentas tuyas que la app ya lleva (cheques, ahorro, Money
              Market) el dinero no entra ni sale: aparece en las dos secciones del
              mismo estado, así que contarlo lo duplicaría. Lo que ahorraste se ve
              en el saldo de la cuenta, no como movimiento. */
-          if (/\btransfer\s+S\d+\s+TO\s+S\d+\b/i.test(desc)) {
+          /* Entre dos cuentas que la app ya lleva, da igual la dirección y da
+             igual cómo lo escriba el banco: es interno en los dos sentidos.
+             Si saliera como "ahorro", el dinero aparecería guardado dos veces. */
+          if (ENTRE_MIAS.test(desc)) {
             return done(null, 1, 'Interno: ' + INTERNAL[i].what, true);
           }
           if (hit && /^11\./.test(hit.subId)) return done(hit.subId, hit.score, 'traspaso identificado', false);

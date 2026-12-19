@@ -9,8 +9,10 @@
 (function (root) {
   'use strict';
 
-  var CFG_KEY  = 'finanzas_firebase_cfg';
-  var META_KEY = 'finanzas_sync_meta';
+  var CFG_KEY   = 'finanzas_firebase_cfg';
+  var META_KEY  = 'finanzas_sync_meta';
+  var HOGAR_KEY = 'finanzas_hogar';
+  var SENT_KEY  = 'finanzas_sync_enviado';
   var VENDOR   = ['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js'];
 
   /* ---------------- decisión de mezcla (pura, se prueba en Node) ----------- */
@@ -177,6 +179,118 @@
     return clean;
   }
 
+  /* ======================================================================
+     HOGAR COMPARTIDO
+
+     Dos personas, una sola base. El problema de subir "el estado completo"
+     es que el último en subir borra lo del otro: si ella captura el súper en
+     su teléfono y tú la gasolina en el tuyo, uno de los dos desaparece.
+
+     Por eso cada movimiento es un documento propio, firmado con quién lo
+     registró, y el plan (topes, fondos, saldos) va en un documento aparte.
+     Dos personas capturando al mismo tiempo ya no se pisan: solo chocarían
+     si editaran EL MISMO movimiento, y ahí gana el más reciente.
+     ====================================================================== */
+
+  /* Huella de un movimiento: si no cambió, no se vuelve a subir. */
+  function hashTx(t) {
+    return [t.date, t.subId, t.amount, t.merchant, t.account, t.note, t.type,
+            t.gallons, t.needsReview ? 1 : 0].join('|');
+  }
+  function stampOf(t) {
+    return Date.parse((t && (t.updatedAt || t.at || t.createdAt)) || 0) || 0;
+  }
+
+  /* Qué subir y qué borrar, comparando con lo último que se subió.
+     prev = { id: huella }. Pura: se prueba en Node. */
+  function diffTx(prev, txs) {
+    prev = prev || {};
+    var vivos = {}, upserts = [], deletes = [];
+    (txs || []).forEach(function (t) {
+      vivos[t.id] = true;
+      if (prev[t.id] !== hashTx(t)) upserts.push(t);
+    });
+    Object.keys(prev).forEach(function (id) { if (!vivos[id]) deletes.push(id); });
+    return { upserts: upserts, deletes: deletes };
+  }
+  function hashMap(txs) {
+    var m = {};
+    (txs || []).forEach(function (t) { m[t.id] = hashTx(t); });
+    return m;
+  }
+
+  /* Une lo de aquí con lo que bajó del hogar. Gana el más reciente por
+     movimiento, y un borrado solo borra si es posterior a la última edición:
+     así una corrección hecha después de que el otro borró no se pierde. */
+  function mergeTx(locales, remotos, borrados) {
+    var out = {};
+    (locales || []).forEach(function (t) { out[t.id] = t; });
+    (remotos || []).forEach(function (r) {
+      var l = out[r.id];
+      if (!l || stampOf(r) >= stampOf(l)) out[r.id] = r;
+    });
+    (borrados || []).forEach(function (b) {
+      var id = b && b.id ? b.id : b;
+      var t = out[id];
+      if (!t) return;
+      if (!b || !b.at || Date.parse(b.at) >= stampOf(t)) delete out[id];
+    });
+    return Object.keys(out).map(function (k) { return out[k]; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  }
+
+  /* El plan sí es un documento único: gana el más reciente, pero los saldos
+     capturados y las reglas aprendidas se SUMAN en vez de pelearse, porque
+     cada quien captura los suyos. */
+  function mergeConfig(local, remote) {
+    if (!remote) return local || null;
+    if (!local) return remote;
+    var nuevo = (Date.parse(remote.at || 0) || 0) > (Date.parse(local.at || 0) || 0) ? remote : local;
+    var viejo = nuevo === remote ? local : remote;
+    var out = {};
+    Object.keys(viejo).forEach(function (k) { out[k] = viejo[k]; });
+    Object.keys(nuevo).forEach(function (k) { out[k] = nuevo[k]; });
+    out.merchantRules  = Object.assign({}, viejo.merchantRules || {}, nuevo.merchantRules || {});
+    out.cashBalances   = unionPorFecha(local.cashBalances, remote.cashBalances);
+    out.debtOverrides  = Object.assign({}, viejo.debtOverrides || {}, nuevo.debtOverrides || {});
+    out.debtSnapshots  = unionSnaps(local.debtSnapshots, remote.debtSnapshots);
+    return out;
+  }
+  function unionPorFecha(a, b) {
+    var out = {};
+    [a || {}, b || {}].forEach(function (src) {
+      Object.keys(src).forEach(function (k) {
+        var v = src[k], prev = out[k];
+        if (!prev || (Date.parse(v && v.at || 0) || 0) >= (Date.parse(prev.at || 0) || 0)) out[k] = v;
+      });
+    });
+    return out;
+  }
+  function unionSnaps(a, b) {
+    var out = {};
+    (a || []).concat(b || []).forEach(function (s) {
+      if (!s || !s.debtId || !s.month) return;
+      var k = s.debtId + '|' + s.month, prev = out[k];
+      if (!prev || (Date.parse(s.at || 0) || 0) >= (Date.parse(prev.at || 0) || 0)) out[k] = s;
+    });
+    return Object.keys(out).map(function (k) { return out[k]; })
+      .sort(function (x, y) { return x.month < y.month ? -1 : 1; });
+  }
+
+  /* Lo que NO son movimientos: el plan compartido del hogar. */
+  var CONFIG_KEYS = ['settings', 'planOverrides', 'fundOverrides', 'debtOverrides',
+                     'debtSnapshots', 'cashBalances', 'merchantRules'];
+  function configOf(state) {
+    var o = {};
+    CONFIG_KEYS.forEach(function (k) { if (state[k] !== undefined) o[k] = state[k]; });
+    /* El mes que estás viendo es tuyo, no del hogar. */
+    if (o.settings) {
+      o.settings = Object.assign({}, o.settings);
+      delete o.settings.activeMonth;
+    }
+    return o;
+  }
+
   /* ---------------- carga perezosa del SDK ---------------- */
   var sdkP = null;
   function loadSDK() {
@@ -313,6 +427,220 @@
     try { return JSON.parse(localStorage.getItem(META_KEY) || 'null'); } catch (e) { return null; }
   }
 
+  /* ---------------- hogar: alta, invitación y entrada ---------------- */
+  function hogarLocal() {
+    try { return JSON.parse(localStorage.getItem(HOGAR_KEY) || 'null'); } catch (e) { return null; }
+  }
+  function guardarHogarLocal(h) {
+    if (!h) localStorage.removeItem(HOGAR_KEY);
+    else localStorage.setItem(HOGAR_KEY, JSON.stringify(h));
+    return h;
+  }
+  function hogarRef(id) { return db.collection('hogares').doc(id || (hogarLocal() || {}).id); }
+  function correo() { return String((user && user.email) || '').toLowerCase(); }
+  function nombreUsuario() { return (user && (user.displayName || user.email)) || 'alguien'; }
+
+  function crearHogar(nombre) {
+    return Promise.resolve().then(function () {
+      if (!user) throw new Error('Entra con tu cuenta antes de crear el hogar.');
+      var id = user.uid;                        /* el código del hogar es tu id: único y ya lo tienes */
+      var yo = {};
+      yo[user.uid] = { correo: correo(), nombre: nombreUsuario(), desde: new Date().toISOString() };
+      var doc = {
+        nombre: String(nombre || 'Nuestra casa').slice(0, 60),
+        correos: [correo()],
+        miembros: yo,
+        creadoPor: user.uid,
+        creadoEn: new Date().toISOString()
+      };
+      return hogarRef(id).set(doc, { merge: true })
+        .then(function () { return db.collection('usuarios').doc(user.uid).collection('perfil').doc('hogar').set({ hogarId: id }); })
+        .then(function () { return guardarHogarLocal({ id: id, nombre: doc.nombre, correos: doc.correos, miembros: doc.miembros }); })
+        .catch(traducir);
+    });
+  }
+
+  /* Invitar es agregar su correo a la lista: con eso las reglas la dejan
+     entrar, y ella solo necesita el código del hogar. */
+  function invitar(correoInvitado) {
+    return Promise.resolve().then(function () {
+      var c = String(correoInvitado || '').trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c)) throw new Error('Ese correo no se ve bien. Escribe el correo de Google con el que ella va a entrar.');
+      var h = hogarLocal();
+      if (!h) throw new Error('Primero crea el hogar.');
+      var fb = root.firebase;
+      return hogarRef(h.id).update({ correos: fb.firestore.FieldValue.arrayUnion(c) })
+        .then(function () { return leerHogar(h.id); })
+        .catch(traducir);
+    });
+  }
+  function quitarMiembro(correoFuera) {
+    return Promise.resolve().then(function () {
+      var h = hogarLocal();
+      if (!h) throw new Error('No hay hogar.');
+      var c = String(correoFuera || '').toLowerCase();
+      if (c === correo()) throw new Error('No puedes quitarte a ti mismo: usa "Salir del hogar".');
+      var fb = root.firebase;
+      return hogarRef(h.id).update({ correos: fb.firestore.FieldValue.arrayRemove(c) })
+        .then(function () { return leerHogar(h.id); }).catch(traducir);
+    });
+  }
+
+  function leerHogar(id) {
+    return hogarRef(id).get().then(function (snap) {
+      if (!snap.exists) throw new Error('No encontré ese hogar. Revisa el código.');
+      var d = snap.data() || {};
+      return guardarHogarLocal({ id: id || (hogarLocal() || {}).id, nombre: d.nombre, correos: d.correos || [], miembros: d.miembros || {} });
+    }).catch(traducir);
+  }
+
+  /* Entrar a un hogar existente: solo funciona si el otro ya agregó tu correo. */
+  function unirseAHogar(id) {
+    return Promise.resolve().then(function () {
+      if (!user) throw new Error('Entra con tu cuenta de Google antes de unirte.');
+      var code = String(id || '').trim();
+      if (!code) throw new Error('Pega el código que te pasaron.');
+      return hogarRef(code).get().then(function (snap) {
+        if (!snap.exists) throw new Error('Ese código no existe. Pídele que lo copie otra vez desde su app.');
+        var d = snap.data() || {};
+        var mio = {};
+        mio['miembros.' + user.uid] = { correo: correo(), nombre: nombreUsuario(), desde: new Date().toISOString() };
+        return hogarRef(code).update(mio)
+          .then(function () { return db.collection('usuarios').doc(user.uid).collection('perfil').doc('hogar').set({ hogarId: code }); })
+          .then(function () { return leerHogar(code); });
+      }).catch(function (e) {
+        if (/permission|insufficient/i.test(e.code || e.message || '')) {
+          throw new Error('Tu correo (' + correo() + ') todavía no está en ese hogar. Pídele que lo agregue en su app, en Nube → Hogar compartido.');
+        }
+        throw traducirErr(e);
+      });
+    });
+  }
+
+  /* Al entrar en un dispositivo nuevo, el hogar se recuerda en tu perfil. */
+  function recuperarHogar() {
+    if (!user) return Promise.resolve(null);
+    var local = hogarLocal();
+    if (local && local.id) return leerHogar(local.id).catch(function () { return local; });
+    return db.collection('usuarios').doc(user.uid).collection('perfil').doc('hogar').get()
+      .then(function (s) {
+        var id = s.exists && (s.data() || {}).hogarId;
+        return id ? leerHogar(id) : null;
+      }).catch(function () { return null; });
+  }
+  function salirDelHogar() {
+    guardarHogarLocal(null);
+    localStorage.removeItem(SENT_KEY);
+    pararEscucha();
+    return Promise.resolve();
+  }
+
+  /* ---------------- sincronización movimiento por movimiento ------------- */
+  function sentMap() {
+    try { return JSON.parse(localStorage.getItem(SENT_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function guardarSent(m) { localStorage.setItem(SENT_KEY, JSON.stringify(m)); }
+
+  function docDeTx(t) {
+    var d = {};
+    Object.keys(t).forEach(function (k) { if (k.indexOf('__') !== 0 && t[k] !== undefined) d[k] = t[k]; });
+    d.porUid    = t.porUid || (user && user.uid) || null;
+    d.porNombre = t.porNombre || nombreUsuario();
+    d.at        = t.updatedAt || t.createdAt || new Date().toISOString();
+    return d;
+  }
+
+  /* Firestore acepta 500 operaciones por lote; la primera subida de años de
+     movimientos pasa de eso, así que se parte. */
+  function enLotes(ops) {
+    var trozos = [], i;
+    for (i = 0; i < ops.length; i += 400) trozos.push(ops.slice(i, i + 400));
+    return trozos.reduce(function (chain, grupo) {
+      return chain.then(function () {
+        var b = db.batch();
+        grupo.forEach(function (op) { op(b); });
+        return b.commit();
+      });
+    }, Promise.resolve());
+  }
+
+  function pushHogar(state) {
+    return Promise.resolve().then(function () {
+      var h = hogarLocal();
+      if (!h || !user) throw new Error('Sin hogar o sin sesión.');
+      var ref = hogarRef(h.id);
+      var prev = sentMap();
+      var d = diffTx(prev, state.transactions || []);
+      var ahora = new Date().toISOString();
+      var ops = [];
+      d.upserts.forEach(function (t) { ops.push(function (b) { b.set(ref.collection('movimientos').doc(t.id), docDeTx(t)); }); });
+      d.deletes.forEach(function (id) {
+        ops.push(function (b) { b.delete(ref.collection('movimientos').doc(id)); });
+        ops.push(function (b) { b.set(ref.collection('borrados').doc(id), { at: ahora, porUid: user.uid, porNombre: nombreUsuario() }); });
+      });
+      var cfg = configOf(state);
+      cfg.at = (state.settings && state.settings.updatedAt) || ahora;
+      cfg.porUid = user.uid;
+      var cfgHash = JSON.stringify(cfg).length + ':' + hashState({ transactions: [], planOverrides: cfg.planOverrides, fundOverrides: cfg.fundOverrides, debtOverrides: cfg.debtOverrides, debtSnapshots: cfg.debtSnapshots, merchantRules: cfg.merchantRules });
+      if (cfgHash !== ultimaCfg) ops.push(function (b) { b.set(ref.collection('config').doc('estado'), cfg); });
+      if (!ops.length) return { subidos: 0, borrados: 0 };
+      return enLotes(ops).then(function () {
+        guardarSent(hashMap(state.transactions || []));
+        ultimaCfg = cfgHash;
+        var m = metaOf(state);
+        localStorage.setItem(META_KEY, JSON.stringify(m));
+        return { subidos: d.upserts.length, borrados: d.deletes.length };
+      }).catch(traducir);
+    });
+  }
+  var ultimaCfg = '';
+
+  /* Escucha en vivo: lo que ella captura aparece aquí sin recargar. */
+  var unsubs = [];
+  function pararEscucha() { unsubs.forEach(function (f) { try { f(); } catch (e) {} }); unsubs = []; }
+  function escuchando() { return unsubs.length > 0; }
+
+  function escuchar() {
+    var h = hogarLocal();
+    if (!h || !db || escuchando()) return;
+    var ref = hogarRef(h.id);
+    var caja = { movimientos: null, borrados: null, config: null };
+    function avisa(que) {
+      emit({ type: 'hogar', datos: caja, cambio: que });
+    }
+    unsubs.push(ref.collection('movimientos').onSnapshot(function (snap) {
+      caja.movimientos = snap.docs.map(function (d) { return d.data(); });
+      avisa('movimientos');
+    }, function (e) { emit({ type: 'error', error: traducirErr(e) }); }));
+    unsubs.push(ref.collection('borrados').onSnapshot(function (snap) {
+      caja.borrados = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+      avisa('borrados');
+    }, function () {}));
+    unsubs.push(ref.collection('config').doc('estado').onSnapshot(function (d) {
+      caja.config = d.exists ? d.data() : null;
+      avisa('config');
+    }, function () {}));
+    unsubs.push(ref.onSnapshot(function (d) {
+      if (!d.exists) return;
+      var x = d.data() || {};
+      guardarHogarLocal({ id: h.id, nombre: x.nombre, correos: x.correos || [], miembros: x.miembros || {} });
+      emit({ type: 'miembros', hogar: hogarLocal() });
+    }, function () {}));
+  }
+
+  /* Marca lo que acaba de llegar como "ya está igual que allá", para no
+     devolverlo de rebote. */
+  function marcarSincronizado(txs) { guardarSent(hashMap(txs || [])); }
+
+  function traducir(e) { throw traducirErr(e); }
+  function traducirErr(e) {
+    var t = ((e && e.code) || '') + ' ' + ((e && e.message) || '');
+    if (/permission-denied|insufficient/i.test(t)) {
+      return new Error('Firestore rechazó la operación. Publica las reglas nuevas del hogar (las de la pantalla Nube) y vuelve a intentar.');
+    }
+    return e instanceof Error ? e : new Error(String(e));
+  }
+
   /* Empuje con freno: capturar 5 movimientos seguidos no son 5 escrituras. */
   var timer = null, pending = null;
   function pushSoon(state, ms) {
@@ -321,6 +649,13 @@
     if (timer) clearTimeout(timer);
     timer = setTimeout(function () {
       timer = null;
+      /* En hogar compartido se sube movimiento por movimiento; solo, el
+         estado completo. Es la diferencia entre sumar y pisar. */
+      if (hogarLocal()) {
+        pushHogar(pending).then(function (r) { emit({ type: 'pushed', meta: r }); })
+                          .catch(function (e) { emit({ type: 'error', error: e }); });
+        return;
+      }
       var last = lastPushed();
       if (last && last.hash === hashState(pending)) return;        /* nada cambió */
       push(pending).then(function (m) { emit({ type: 'pushed', meta: m }); })
@@ -330,10 +665,16 @@
 
   var API = {
     decide: decide, hashState: hashState, metaOf: metaOf, parseConfig: parseConfig,
+    hashTx: hashTx, hashMap: hashMap, diffTx: diffTx, mergeTx: mergeTx,
+    mergeConfig: mergeConfig, configOf: configOf, CONFIG_KEYS: CONFIG_KEYS,
     getConfig: getConfig, setConfig: setConfig,
     init: init, signIn: signIn, signOut: signOut, currentUser: currentUser, testConnection: testConnection,
     fetchRemote: fetchRemote, push: push, pushSoon: pushSoon, lastPushed: lastPushed, on: on,
-    KEYS: { cfg: CFG_KEY, meta: META_KEY }
+    crearHogar: crearHogar, invitar: invitar, quitarMiembro: quitarMiembro, unirseAHogar: unirseAHogar,
+    recuperarHogar: recuperarHogar, salirDelHogar: salirDelHogar, hogarLocal: hogarLocal,
+    pushHogar: pushHogar, escuchar: escuchar, pararEscucha: pararEscucha, escuchando: escuchando,
+    marcarSincronizado: marcarSincronizado,
+    KEYS: { cfg: CFG_KEY, meta: META_KEY, hogar: HOGAR_KEY, enviado: SENT_KEY }
   };
   root.FinSync = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
