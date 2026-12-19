@@ -24,11 +24,13 @@
      Es la corrección central: comprar con tarjeta es endeudarse, no gastar.
      -------------------------------------------------------------------------- */
   var ACCOUNTS = [
-    /* balance = saldo que me diste el 17-dic-2026. Es el punto de partida:
+    /* balance = saldo que me diste el 19-dic-2026 (pantalla de MACU). Es el
+       punto de partida:
        en la app lo puedes recapturar cuando quieras, no se queda viejo. */
     { id: 'macu_checking', name: 'Débito MACU · Checking ID 50', short: 'Débito MACU',  affectsDebt: null, owner: 'yo', balance: 533.90 },
-    { id: 'macu_savings',  name: 'Primary Savings MACU · ID 01', short: 'Ahorro MACU',  affectsDebt: null, owner: 'yo', balance: null },
-    { id: 'macu_mm',       name: 'Money Market MACU · ID 20',    short: 'Money Market', affectsDebt: null, owner: 'yo', balance: 2316.73 },
+    { id: 'macu_savings',  name: 'Primary Savings MACU · ID 01', short: 'Ahorro MACU',  affectsDebt: null, owner: 'yo', balance: 0 },
+    /* Money Market J&A = Jose & Antonella: es de los dos, no tuya sola. */
+    { id: 'macu_mm',       name: 'Money Market J&A MACU · ID 20', short: 'Money Market', affectsDebt: null, owner: 'conjunta', balance: 2416.73 },
     { id: 'macu_visa',     name: 'Visa Platinum MACU',           short: 'Visa MACU',    affectsDebt: 'visa_macu', owner: 'yo' },
     { id: 'apple_card',    name: 'Apple Card · GS Bank',         short: 'Apple Card',   affectsDebt: 'apple_card', owner: 'yo' },
     /* La casa son dos personas: la app tiene que poder decir de quién salió
@@ -48,18 +50,18 @@
      -------------------------------------------------------------------------- */
   var DEBTS = [
     { id: 'loan_02',   name: 'Signature Loan MACU · ID 02', short: 'Signature Loan', kind: 'loan',
-      apr: 13.49, minPayment: 340.82, balance: 4348.41, priority: 1, payCatId: '10.2', owner: 'yo' },
+      apr: 13.49, minPayment: 340.82, balance: 4052.59, priority: 1, payCatId: '10.2', owner: 'yo', dueDay: 24 },
     { id: 'visa_macu', name: 'Rewards Visa Platinum MACU · ID 01', short: 'Visa Platinum', kind: 'card',
-      apr: 12.74, minPayment: 226.00, balance: 9234.68, priority: 2, payCatId: '10.1', owner: 'yo',
-      limit: 15500 },
-    /* En tus estados hay traspasos "TO L01" que la app mandaba al pago de la
-       Visa (que también es ID 01, pero de tarjeta). Son dos deudas distintas. */
-    { id: 'loan_01',   name: 'Loan MACU · ID 01', short: 'Loan 01', kind: 'loan',
-      apr: null, minPayment: null, balance: 6627.02, priority: 3, payCatId: '10.8', owner: 'yo',
-      needsInput: true,
-      note: 'Saldo capturado el 17-dic-2026. Falta su APR y su pago mínimo: míralos en tu estado de MACU y captúralos, porque sin la tasa no entra en el orden de avalancha.' },
+      apr: 12.74, minPayment: 226.00, balance: 9416.88, priority: 2, payCatId: '10.1', owner: 'yo',
+      limit: 15500, dueDay: 31 },
+    /* Va bajo OTRA membresía (6041) y es conjunta: por eso nunca aparece en
+       tus estados de la 6179. El "L01" de tus traspasos es la Visa, no esto. */
+    { id: 'loan_01',   name: 'Signature Loan MACU · 6041 ID 01', short: 'Loan conjunto', kind: 'loan',
+      apr: null, minPayment: 370.51, balance: 6337.47, priority: 3, payCatId: '10.8', owner: 'conjunta',
+      needsInput: true, dueDay: 20,
+      note: 'Saldo y mínimo del 19-dic-2026. Falta solo el APR: ábrelo en MACU (Loan Details) y captúralo, porque sin la tasa no entra en el orden de avalancha y se paga al final.' },
     { id: 'auto_40',   name: 'Auto Hyundai Santa Fe MACU · ID 40', short: 'Auto Santa Fe', kind: 'loan',
-      apr: 6.24, minPayment: 312.33, balance: 7676.34, priority: 5, payCatId: '10.3', owner: 'yo' },
+      apr: 6.24, minPayment: 312.33, balance: 7676.34, priority: 5, payCatId: '10.3', owner: 'yo', dueDay: 5 },
     { id: 'apple_card',name: 'Apple Card · GS Bank', short: 'Apple Card', kind: 'card',
       apr: null, minPayment: 173.00, balance: null, priority: 4, payCatId: '10.4',
       needsInput: true,

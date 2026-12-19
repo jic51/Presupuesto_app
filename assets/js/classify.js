@@ -168,12 +168,11 @@
     /* ---- 8 HOGAR, ROPA Y PERSONAL ---- */
     R(/\b(credit\s*first|cfna)\b/i, '10.6', 1, 'pago a Credit First'),
     R(/\bhome\s*banking\s*transfer\s*to\s*loan\s*0?2\b/i, '10.2'),
-    /* OJO: en MACU "01" es a la vez el ID de tu Visa y el del Loan 0001, así
-       que un traspaso "TO L01" puede ser a cualquiera de las dos. La app no lo
-       adivina: lo deja a media confianza con la pregunta, para que lo digas tú
-       una vez y quede aprendido. */
-    R(/\bhome\s*banking\s*transfer\s*to\s*loan\s*0?1\b/i, '10.8', 0.5, '¿este pago fue al Loan 0001 o a la Visa (también ID 01)?'),
-    R(/\btransfer\s+S\d+\s+TO\s+L0?1\b/i, '10.8', 0.5, '¿este pago fue al Loan 0001 o a la Visa (también ID 01)?'),
+    /* Resuelto con la pantalla de MACU del 19-dic-2026: el L0001 de TU
+       membresía (6179) es la Visa. El otro Signature Loan va bajo la membresía
+       conjunta 6041, así que nunca puede salir como "L01" en tus estados. */
+    R(/\bhome\s*banking\s*transfer\s*to\s*loan\s*0?1\b/i, '10.1', 1, 'pago a la Visa (L0001 de la 6179)'),
+    R(/\btransfer\s+S\d+\s+TO\s+L0?1\b/i, '10.1', 1, 'pago a la Visa (L0001 de la 6179)'),
     R(/\btransfer\s+S\d+\s+TO\s+L0?2\b/i, '10.2'),
     R(/\btransfer\s+S\d+\s+TO\s+L(0?4|40)\b/i, '10.3'),
     R(/\b(withdrawal\s+at\s+atm|atm\s*withdrawal|cash\s*withdrawal)\b/i, '9.5', 0.7, 'retiro de efectivo — falta decir en qué se fue'),

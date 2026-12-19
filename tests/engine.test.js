@@ -107,7 +107,7 @@ group('Cuadre del mes: si no cierra, el motor lo dice');
   var s = blank();
   var cf = E.cashflow(s, '2027-01');
   ok(typeof cf.squares === 'boolean', 'devuelve veredicto de cuadre');
-  near(cf.plan.debtMin, 340.82 + 226 + 312.33 + 173, 0.01, 'mínimos de deuda = 1,052.15 (incluye Apple Card)');
+  near(cf.plan.debtMin, 340.82 + 226 + 312.33 + 173 + 370.51, 0.01, 'mínimos de deuda = 1,422.66 (incluye Apple Card y el loan conjunto)');
   near(cf.plan.funds, 160, 0.01, 'aporte a fondos de reserva = 160/mes');
   ok(cf.headroomWorst < cf.headroomBest, 'el margen con gasto máximo es menor que con gasto mínimo');
   if (!cf.squares) ok(cf.gap > 0, 'cuando no cuadra reporta el faltante exacto: ' + E.money(cf.gap));
@@ -228,11 +228,23 @@ group('La avalancha obedece al APR real, no a un orden escrito a mano');
   var s = blank();
   /* Apple Card al 24.74% debe atacarse ANTES que el Signature Loan al 13.49% */
   s.debtOverrides.apple_card = { balance: 1420.55, apr: 24.74 };
-  var a = E.amortize(s, { months: 48, basis: 'best' });
+  /* extraPerMonth: con los mínimos al tope, sin un dólar de sobra no hay
+     avalancha que demostrar. Aquí hay $400 libres y se ve a dónde van. */
+  var a = E.amortize(s, { months: 48, basis: 'best', extraPerMonth: 400 });
   var r0 = a.schedule[0];
-  var pagos = Object.keys(r0.lines).map(function (k) { return [k, r0.lines[k].payment]; })
-    .sort(function (x, y) { return y[1] - x[1]; });
-  ok(pagos[0][0] === 'apple_card', 'el primer mes el abono mayor va a la Apple Card (24.74%)', pagos);
+  /* Los mínimos no dicen nada del orden: el loan conjunto tiene el mínimo más
+     alto y ni siquiera entra en la avalancha. Lo que importa es a quién se le
+     abona POR ENCIMA de su mínimo, y ese es el del APR más caro. */
+  var extra = null;
+  a.schedule.some(function (r) {
+    Object.keys(r.lines).forEach(function (k) {
+      var sobra = E.r2(r.lines[k].payment - E.minPay(s, k));
+      if (sobra > 0.01 && !extra) extra = [k, sobra];
+    });
+    return !!extra;
+  });
+  ok(extra && extra[0] === 'apple_card', 'el primer abono extra va a la Apple Card (24.74%)',
+     { extra: extra, mes1: r0.lines });
   ok(E.monthDiff(a.payoff.apple_card, a.payoff.loan_02) > 0, 'la Apple Card se liquida antes que el Signature Loan',
      { apple: a.payoff.apple_card, loan: a.payoff.loan_02 });
   var sinApr = blank();
@@ -315,8 +327,9 @@ console.log('\n── Deuda del hogar: cupos y columnas');
   ok(visa.limit === 15500 && visa.used === 9.68, 'calcula el porcentaje del cupo usado');
   ok(visa.change === -300, 'y cuánto bajó contra el mes pasado');
   ok(h.byOwner.esposa === 600, 'separa la deuda por dueño: la tarjeta de ella va en su columna');
-  ok(h.byOwner.yo === E.r2(h.total - 600), 'y el resto queda en la tuya');
-  ok(h.total === E.r2(h.byOwner.yo + h.byOwner.esposa), 'el total del hogar es la suma de las dos columnas');
+  ok(h.byOwner.conjunta === 6337.47, 'el Signature Loan de la membresía 6041 va en la columna conjunta');
+  ok(h.total === E.r2(h.byOwner.yo + h.byOwner.esposa + h.byOwner.conjunta),
+     'el total del hogar es la suma de las tres columnas', h.byOwner);
   ok(h.change === 300, 'bajar $300 tu Visa y subir $600 la de ella deja al hogar $300 PEOR');
 
   var al = E.alerts(st, '2026-12');
@@ -376,7 +389,7 @@ console.log('\n── Efectivo contra deuda');
 (function () {
   var st = S.emptyState();
   var c = E.cashPosition(st, CFG.PLAN.startMonth);
-  ok(c.total === 2850.63, 'suma los saldos capturados de las cuentas (checking + money market)');
+  ok(c.total === 2950.63, 'suma los saldos capturados de las cuentas (checking + money market)');
   ok(c.net === E.r2(c.total - c.debt), 'el neto es lo que tienes menos lo que deben');
   ok(c.free === 0 && c.total < c.cushion, 'hoy no hay excedente: no alcanza ni para un mes');
   ok(E.alerts(st, CFG.PLAN.startMonth).some(function (a) { return /colchón no llega a un mes/.test(a.title); }),
@@ -393,7 +406,7 @@ console.log('\n── Efectivo contra deuda');
      'con excedente el aviso es el contrario');
 
   var sinApr = S.emptyState();
-  ok(E.alerts(sinApr, CFG.PLAN.startMonth).some(function (a) { return /Falta el APR de Loan MACU/.test(a.title); }),
+  ok(E.alerts(sinApr, CFG.PLAN.startMonth).some(function (a) { return /Falta el APR de Signature Loan MACU/.test(a.title); }),
      'una deuda con saldo pero sin tasa se reclama: sin APR no hay orden de pago');
 })();
 

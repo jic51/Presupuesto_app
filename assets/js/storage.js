@@ -62,15 +62,17 @@
     out.transactions = (s.transactions || []).map(function (t) { return normalizeTx(t, legacy); }).filter(Boolean);
     out.debtSnapshots = (s.debtSnapshots || []).filter(function (x) { return x && x.debtId && x.month; });
     out.cashBalances = Object.assign({}, s.cashBalances || {});
-    /* Los traspasos "TO L01" se importaron como pago a la Visa cuando el Loan
-       0001 todavía no existía en el plan. No se reasignan solos: en MACU el 01
-       es el ID de las dos deudas, así que la app los MARCA para que los revises
-       tú. Mover dinero de una deuda a otra sin estar seguro es peor que dejarlo. */
+    /* Los traspasos "TO L01" quedaron marcados (o movidos al 10.8) cuando no se
+       sabía si el "01" era la Visa o el otro loan. Ya se sabe: el L0001 de la
+       membresía 6179 es la Visa, y el loan conjunto va bajo la 6041, que nunca
+       aparece en esos estados. Se devuelven a su sitio y se quita la marca. */
     out.transactions.forEach(function (t) {
-      if (t.subId === '10.1' && /\bL0?1\b/i.test(t.merchant || '')) {
-        t.needsReview = true;
-        warnings.push('El traspaso "' + t.merchant + '" está como pago a la Visa. Revísalo: en MACU el "01" también es el Loan 0001, que ahora sí está en el plan (10.8).');
+      if (!/\bL0?1\b/i.test(t.merchant || '')) return;
+      if (t.subId === '10.8') {
+        t.subId = '10.1';
+        warnings.push('El traspaso "' + t.merchant + '" volvió a ser pago de la Visa: el L0001 de tu membresía es la tarjeta, no el loan conjunto.');
       }
+      if (t.subId === '10.1' && t.needsReview) t.needsReview = false;
     });
     out.trash = s.trash || [];
     return out;

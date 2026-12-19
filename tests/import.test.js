@@ -303,12 +303,13 @@ ok(bv.items.every(function (x) { return x.account === 'macu_visa' || /^10\./.tes
 var pagoL01 = bv.items.filter(function (x) { return /TO L01/i.test(x.description); })[0];
 ok(pagoL01 && pagoL01.internal,
    'el abono que paga la tarjeta, visto en el estado de la tarjeta, es interno: ya está en la cuenta que pagó');
-/* En la cuenta de cheques sí hay que preguntar: "01" es el ID de la Visa y
-   también el del Loan 0001. */
-var ambiguo = C.classify({ description: 'Transfer S50 TO L01 0001', amount: 250, sign: 'debit' },
-                         { fileAccount: 'macu_checking' });
-ok(ambiguo.subId === '10.8' && ambiguo.confidence === 0.5 && /Loan 0001 o a la Visa/.test(ambiguo.reason),
-   'un traspaso "TO L01" desde cheques se pregunta en vez de adivinar');
+/* Desde cheques ya no se pregunta: el L0001 de la membresía 6179 es la Visa, y
+   el otro Signature Loan vive bajo la membresía conjunta 6041, que nunca sale
+   en estos estados. */
+var pagoVisa = C.classify({ description: 'Transfer S50 TO L01 0001', amount: 250, sign: 'debit' },
+                          { fileAccount: 'macu_checking' });
+ok(pagoVisa.subId === '10.1' && pagoVisa.confidence === 1,
+   'un traspaso "TO L01" desde cheques es pago de la Visa, sin preguntar', pagoVisa);
 ok(m['WM SUPERCENT'].subId === '3.2', 'WM SUPERCENTER es Walmart');
 ok(m['TST*RESTAURA'].subId === '4.2', 'TST* es un restaurante cobrando por Toast');
 ok(m['UNIVSTORE - '].subId === '12.2', 'la librería universitaria entra en UNIVERSIDAD');

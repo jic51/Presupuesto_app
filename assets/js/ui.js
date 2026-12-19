@@ -171,7 +171,7 @@
   }
 
   /* ======================= LISTA DE MOVIMIENTOS ======================= */
-  function txList(state, mKey, filterSub) {
+  function txList(state, mKey, filterSub, editId) {
     var txs = (state.transactions || []).filter(function (t) {
       return E.monthKey(t.date) === mKey && (!filterSub || t.subId === filterSub);
     }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
@@ -193,7 +193,7 @@
       var it = CFG.itemsById[t.subId] || { name: '?' };
       var acc = CFG.accountById[t.account] || { short: t.account, affectsDebt: null };
       var isIn = it.catId === '1';
-      return '<tr>' +
+      return '<tr' + (editId && t.id === editId ? ' class="editing"' : '') + '>' +
         '<td class="xs"><span class="b">' + esc(t.date.slice(5)) + '</span><br><span class="mut">S' + E.weekOfMonth(t.date) + '</span></td>' +
         '<td><span class="b">' + esc(t.merchant || '—') + '</span>' +
           (t.needsReview ? ' <span class="badge b-warn">clasificar</span>' : '') +
@@ -208,7 +208,9 @@
           '<button class="btn btn-sm btn-danger" data-del="' + attr(t.id) + '" title="Borrar">✕</button></td>' +
         '</tr>';
     }).join('');
-    return head + '<div class="tscroll" style="max-height:520px;overflow-y:auto"><table>' +
+    /* id fijo: al repintar, app.js devuelve este cajón al punto donde estabas
+       en vez de mandarte otra vez al primer movimiento del mes. */
+    return head + '<div class="tscroll" id="txScroll" style="max-height:520px;overflow-y:auto"><table>' +
       '<thead><tr><th>Fecha</th><th>Detalle</th><th class="num">Monto</th><th></th></tr></thead><tbody>' +
       rows + '</tbody></table></div></div>';
   }

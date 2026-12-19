@@ -153,6 +153,9 @@ tr.cat:hover > td { background: var(--surface-3); }
 tr.sub > td:first-child { padding-left: 1.4rem; }
 tr.tot > td { background: var(--surface-3); font-weight: 800; border-top: 2px solid var(--axis); }
 tr.now > td { box-shadow: inset 3px 0 0 var(--series-1); }
+/* El movimiento que estás corrigiendo: se queda señalado en su sitio, no hay
+   que buscarlo de nuevo después de guardar. */
+tr.editing > td { background: color-mix(in srgb, var(--warning) 14%, var(--surface-1)); box-shadow: inset 3px 0 0 var(--warning); }
 td.cell-real { font-weight: 700; }
 
 /* ---------- Badges y barras ---------- */

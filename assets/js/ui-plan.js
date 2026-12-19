@@ -144,11 +144,12 @@
         cupo +
         '<div class="hint">' + (ap == null ? 'APR sin capturar' : ap.toFixed(2) + '% APR') +
           ' · mínimo ' + M(E.minPay(state, d.id)) +
+          (d.dueDay ? ' el ' + d.dueDay + ' de cada mes' : '') +
           (bal && bal.isSnapshot ? ' · saldo real de ' + esc(E.monthLabel(bal.from)) : ' · saldo de arranque') +
           (hr.change ? '<br>' + (hr.change > 0 ? '<b class="neg">subió ' + M(hr.change) : '<b class="pos">bajó ' + M(-hr.change)) + ' contra el mes pasado</b>' : '') +
           (payoff ? '<br><b class="pos">se liquida en ' + esc(E.monthLabel(payoff)) + '</b>' : '') + '</div>' +
         '<div style="margin-top:.5rem"><button class="btn btn-sm" data-debt="' + attr(d.id) + '">Capturar saldo real</button></div>' +
-        (d.needsInput && unknown ? '<div class="xs mut" style="margin-top:.4rem">' + esc(d.note) + '</div>' : '') +
+        (d.needsInput && (unknown || ap == null) ? '<div class="xs mut" style="margin-top:.4rem">' + esc(d.note) + '</div>' : '') +
         '</div>';
     }).join('');
 

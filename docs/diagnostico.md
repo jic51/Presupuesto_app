@@ -4,35 +4,41 @@ Números tomados del análisis de 23 estados de cuenta únicos de Mountain Ameri
 Union (dic 2024, todo 2025, ene–nov 2026) en cuenta de cheques, préstamos y Rewards Visa
 Platinum. Esto es lo que alimenta los valores por defecto de `assets/js/config.js`.
 
-## Deudas y cuentas al 17 de diciembre de 2026
+## Deudas y cuentas al 19 de diciembre de 2026
 
-Saldos que me dio Jose ese día, no estimaciones. Son los valores por defecto de
-`assets/js/config.js`; dentro de la app se recapturan cuando cambien.
+Saldos leídos de la pantalla de MACU, no estimaciones. Son los valores por
+defecto de `assets/js/config.js`; dentro de la app se recapturan cuando cambien.
 
-| Deuda | Saldo | Cupo | APR | Mínimo |
-|---|---:|---:|---:|---:|
-| Rewards Visa Platinum · ID 01 | $9,234.68 | $15,500.00 | 12.74 % | $226.00 |
-| Signature Loan · ID 02 | $4,348.41 | — | 13.49 % | $340.82 |
-| Auto Hyundai Santa Fe 2018 · ID 40 | $7,676.34 | — | 6.24 % | $312.33 |
-| Loan MACU · ID 01 | $6,627.02 | — | *falta* | *falta* |
-| **Total capturado** | **$27,886.45** | | | |
+| Deuda | Membresía | Saldo | Cupo | APR | Mínimo | Vence |
+|---|---|---:|---:|---:|---:|---|
+| Rewards Visa Platinum · L0001 | 6179 (Jose) | $9,416.88 | $15,500.00 | 12.74 % | $226.00 | 31 |
+| Signature Loan · L0002 | 6179 (Jose) | $4,052.59 | — | 13.49 % | $340.82 | 24 |
+| Auto Hyundai Santa Fe 2018 · L0040 | 6179 (Jose) | $7,676.34 | — | 6.24 % | $312.33 | 5 |
+| Signature Loan · L0001 | **6041 (conjunta)** | $6,337.47 | — | *falta* | $370.51 | 20 |
+| **Total capturado** | | **$27,483.28** | | | **$1,249.66** | |
 | Apple Card · GS Bank | *falta capturar* | *falta* | *falta* | ~$173.00 |
 | Credit First · CFNA | *falta capturar* | *falta* | *falta* | *falta* |
 | Tarjeta de la esposa | $0.00 | *falta* | *falta* | *falta* |
 
 | Cuenta | Saldo |
 |---|---:|
-| Money Market · ID 20 | $2,316.73 |
-| My Checking · ID 50 | $533.90 |
-| **Efectivo disponible** | **$2,850.63** |
+| Money Market J&A · S0020 (conjunta) | $2,416.73 |
+| My Checking · S0050 | $533.90 |
+| Primary Savings · S0001 | $0.00 |
+| **Efectivo disponible** | **$2,950.63** |
+
+El **"L01"** de los traspasos queda resuelto: el L0001 de la membresía 6179 es la
+Visa. El otro Signature Loan vive bajo la membresía conjunta 6041, que nunca
+aparece en los estados de la 6179, así que un `Transfer S20 TO L01 0001` solo
+puede ser un pago a la tarjeta.
 
 Dos cosas que saltan al ponerlo junto:
 
-- **El neto es −$25,035.82.** Por cada dólar que tienen, deben casi diez.
+- **El neto es −$24,532.65.** Por cada dólar que tienen, deben más de ocho.
 - **El colchón no llega a un mes.** Un mes completo (gasto operativo al tope +
-  mínimos de deuda) cuesta $4,053.84, y hay $2,850.63. Faltan $1,203.21. Por eso
+  mínimos de deuda) cuesta $4,424.35, y hay $2,950.63. Faltan $1,473.72. Por eso
   cualquier imprevisto termina en la Visa: no hay de dónde más.
-- **El uso del cupo de la Visa es 59.58 %.** Ya no es el dato imposible de antes
+- **El uso del cupo de la Visa es 60.75 %.** Ya no es el dato imposible de antes
   ($9,040 en un cupo de $2,000), pero sigue muy arriba del 30 % que el buró
   premia. Para volver a 30 % habría que bajar a $4,650.
 

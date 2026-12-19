@@ -23,6 +23,8 @@
   var active = pickActiveMonth();
   var tab = 'tHoy';
   var drill = null;
+  var editId = null;      /* el movimiento que estás corrigiendo, para no perderlo de vista */
+  var editReturn = null;  /* dónde estabas leyendo cuando le diste a editar */
   var undoBuf = null;
 
   function pickActiveMonth() {
@@ -56,7 +58,14 @@
   }
 
   /* ---------------- render ---------------- */
-  function render() {
+  /* Repintar no debe moverte de sitio. Antes de rehacer el HTML se guarda dónde
+     estabas (la página y el cajón de movimientos, que tiene su propio scroll) y
+     después se te devuelve exactamente ahí. Sin esto, corregir un movimiento del
+     día 3 te mandaba al principio del mes y había que buscarlo otra vez. */
+  function render(opts) {
+    var keepY = (opts && opts.top) ? 0 : window.scrollY;
+    var el = document.getElementById('txScroll');
+    var keepList = el ? el.scrollTop : 0;
     recompute();
     fillMonths();
     document.getElementById('monthSel').value = active;
@@ -77,7 +86,7 @@
         U.tiles(state, active) + U.notes(state, active, warn) +
         U.weekTraffic(state, active) +
         '<div class="grid-2"><div>' + U.captureForm(state, active) + '</div><div>' +
-        U.txList(state, active, drill) + (drill ? '<div class="card"><button class="btn" id="clearDrill">Ver todos los movimientos del mes</button></div>' : '') +
+        U.txList(state, active, drill, editId) + (drill ? '<div class="card"><button class="btn" id="clearDrill">Ver todos los movimientos del mes</button></div>' : '') +
         '</div></div>';
       fillQuickChips(); fillMerchantList(); syncFuelBox();
     } else if (tab === 'tMes') {
@@ -93,6 +102,12 @@
     } else if (tab === 'tHist') {
       document.getElementById('tHist').innerHTML = P.historyPanel(state, active, MONTHS);
     }
+
+    /* Y de vuelta al punto donde estabas. El cajón de movimientos primero,
+       porque es el que se nota: ahí estabas leyendo. */
+    var nuevo = document.getElementById('txScroll');
+    if (nuevo && keepList) nuevo.scrollTop = keepList;
+    if (window.scrollY !== keepY) window.scrollTo(0, keepY);
   }
 
   /* El selector se repinta en cada render: al importar meses viejos el rango crece. */
@@ -206,6 +221,7 @@
     out.value = (gal > 0 && amt > 0) ? (amt / gal).toFixed(3) : '';
   }
   function clearForm() {
+    editId = null;
     ['fId', 'fAmount', 'fMerchant', 'fNote', 'fGal', 'fPpg'].forEach(function (id) {
       var e = document.getElementById(id); if (e) e.value = '';
     });
@@ -214,15 +230,28 @@
     syncFuelBox();
   }
   function loadIntoForm(t) {
-    tab = 'tHoy'; render();
+    editId = t.id;
+    /* Dónde estabas ANTES de editar. En el teléfono el formulario está muy por
+       encima de la lista y hay que subir; al guardar se vuelve aquí, al renglón
+       que estabas leyendo, en vez de dejarte perdido arriba. */
+    editReturn = { y: window.scrollY, list: (document.getElementById('txScroll') || {}).scrollTop || 0 };
+    if (tab !== 'tHoy') { tab = 'tHoy'; render({ top: true }); } else { render(); }
     var set = function (id, v) { var e = document.getElementById(id); if (e) e.value = v; };
     set('fId', t.id); set('fDate', t.date); set('fSub', t.subId); set('fAmount', t.amount);
     set('fMerchant', t.merchant); set('fAccount', t.account); set('fNote', t.note);
     set('fGal', t.gallons || ''); syncFuelBox(); calcPpg();
     var b = document.querySelector('#txForm button[type=submit]');
     if (b) b.textContent = 'Guardar cambios';
-    document.getElementById('fAmount').focus();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    /* preventScroll: enfocar el monto no debe arrastrar la pantalla. Y el
+       formulario solo se acerca si de verdad quedó fuera de vista (en el
+       teléfono, donde va arriba de la lista); en el escritorio ya se ve. */
+    document.getElementById('fAmount').focus({ preventScroll: true });
+    var form = document.getElementById('txForm');
+    if (form) {
+      var r = form.getBoundingClientRect();
+      var alto = window.innerHeight || document.documentElement.clientHeight;
+      if (r.bottom < 80 || r.top > alto - 80) form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
   }
 
   /* ---------------- eventos globales ---------------- */
@@ -248,14 +277,30 @@
       state.transactions.push(tx); toast('Guardado en ' + E.monthLabel(mk) + ', semana ' + E.weekOfMonth(tx.date) + '.');
     }
     if (MONTHS.indexOf(mk) >= 0 && mk !== active) { active = mk; }
+    var vuelve = (i >= 0) ? editReturn : null;
+    var editado = (i >= 0) ? tx.id : null;
+    editReturn = null;
+    if (MONTHS.indexOf(mk) >= 0 && mk !== active) vuelve = null;
     persist(); clearForm(); render();
+    if (vuelve) {
+      var cajon = document.getElementById('txScroll');
+      if (cajon) cajon.scrollTop = vuelve.list;
+      window.scrollTo(0, vuelve.y);
+    }
+    /* El renglón corregido se queda señalado un momento: así ves cuál cambió
+       sin tener que buscarlo. No repinta nada, solo le pone el color. */
+    if (editado) {
+      var fila = document.querySelector('[data-edit="' + editado + '"]');
+      fila = fila && fila.closest('tr');
+      if (fila) { fila.classList.add('editing'); setTimeout(function () { fila.classList.remove('editing'); }, 2500); }
+    }
   });
 
   document.addEventListener('click', function (ev) {
     var t = ev.target.closest('[data-tab],[data-del],[data-edit],[data-quick],[data-drill],[data-goto],[data-debt],[data-quitar],[data-noing],button');
     if (!t) return;
 
-    if (t.dataset.tab) { tab = t.dataset.tab; drill = null; render(); return; }
+    if (t.dataset.tab) { tab = t.dataset.tab; drill = null; render({ top: true }); return; }
 
     if (t.dataset.del) {
       var id = t.dataset.del;
@@ -279,9 +324,9 @@
       if (sel) { sel.value = t.dataset.quick; document.getElementById('fMerchant').focus(); }
       return;
     }
-    if (t.dataset.drill) { drill = t.dataset.drill; tab = 'tHoy'; render(); return; }
+    if (t.dataset.drill) { drill = t.dataset.drill; tab = 'tHoy'; render({ top: true }); return; }
     if (t.id === 'clearDrill') { drill = null; render(); return; }
-    if (t.dataset.goto) { active = t.dataset.goto; tab = 'tMes'; render(); return; }
+    if (t.dataset.goto) { active = t.dataset.goto; tab = 'tMes'; render({ top: true }); return; }
     if (t.dataset.debt) { openDebtDialog(t.dataset.debt); return; }
     if (t.id === 'fCancel') { clearForm(); return; }
     if (t.id === 'capReset') {
