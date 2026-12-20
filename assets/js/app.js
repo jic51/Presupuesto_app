@@ -408,6 +408,12 @@
     }
     if (t.id === 'copyHogar') { copyText((SY.hogarLocal() || {}).id || '', 'Código copiado: mándaselo y que lo pegue en su app, en Nube → Unirme.'); return; }
     if (t.id === 'copyDom')   { copyText(location.hostname || 'localhost', 'Dominio copiado: pégalo en Firebase → Authentication → Settings.'); return; }
+    if (t.id === 'copyCfg') {
+      var c = SY.getConfig();
+      copyText(c ? JSON.stringify(c, null, 2) : '',
+        'Configuración copiada. Pégala en el otro dispositivo, en Nube → el recuadro grande, y dale a Guardar configuración.');
+      return;
+    }
     if (t.id === 'copyRules') { copyText(REGLAS, 'Reglas copiadas: pégalas en Firestore → Reglas y pulsa Publicar.'); return; }
     if (t.id === 'syncTest') {
       toast('Probando: escribo un dato de prueba y lo leo de vuelta…', 8000);
@@ -797,7 +803,13 @@
       return h;
     }
 
-    h += '<p class="sm">Proyecto <b>' + esc(cfg.projectId) + '</b>.</p>';
+    /* La configuración vive en el localStorage de CADA navegador: el teléfono
+       arranca en blanco aunque sea la misma persona y la misma cuenta. Sin este
+       botón había que ir a buscarla otra vez a la consola de Firebase. */
+    h += '<p class="sm">Proyecto <b>' + esc(cfg.projectId) + '</b>. ' +
+         '<button class="btn btn-sm" id="copyCfg">Copiar configuración</button></p>' +
+         '<p class="sm mut" style="margin:-.3rem 0 .7rem">Cada dispositivo necesita esta configuración una vez. ' +
+         'Cópiala, mándatela (WhatsApp, correo) y pégala en el otro aparato: ahí entras con tu cuenta y baja todo.</p>';
     if (!u) {
       h += '<p class="sm">Entra con la misma cuenta de Google en cada dispositivo: eso es lo que une tus copias.</p>' +
            /* Plegado: puesto así, en seco, parecía un error cuando no lo era. */
