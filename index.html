@@ -37,6 +37,13 @@
   </div>
 </header>
 
+<!-- Aviso de versión nueva: en el teléfono la app casi nunca se cierra del todo
+     y se quedaba sirviendo la copia guardada sin decir nada. -->
+<div id="updBar" hidden>
+  <span>Hay una versión nueva de la app.</span>
+  <button class="btn btn-sm" onclick="location.reload(true)">Actualizar ahora</button>
+</div>
+
 <div class="wrap">
   <nav class="tabs" role="tablist" aria-label="Secciones">
     <button class="tab" role="tab" data-tab="tHoy"   aria-selected="true">Hoy y registro</button>
@@ -106,7 +113,11 @@
     </ol>
     <p class="sm mut" style="margin-top:.8rem">Atajos: ← y → cambian de mes. Toca un monto real en la tabla del mes para ver los comercios de esa sub-categoría.</p>
   </div>
-  <div class="df"><button class="btn btn-pri" onclick="document.getElementById('dlgHelp').close()">Entendido</button></div>
+  <div class="df" style="flex-wrap:wrap;gap:.5rem">
+    <button class="btn btn-pri" onclick="document.getElementById('dlgHelp').close()">Entendido</button>
+    <span class="sm mut" style="flex:1">Versión <b id="appVer">—</b></span>
+    <button class="btn btn-sm" id="btnUpd">Buscar actualización</button>
+  </div>
 </dialog>
 
 <script src="assets/js/config.js"></script>
@@ -123,11 +134,75 @@
 <script>
   /* Instalable y usable sin internet. Solo sobre http(s): al abrir el archivo
      con doble clic (file://) no hay service worker y la app funciona igual. */
-  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  (function () {
+    var ver = document.getElementById('appVer');
+    var bar = document.getElementById('updBar');
+    var btn = document.getElementById('btnUpd');
+    /* Si al cargar NO había service worker, el que entre es el primero, no una
+       versión nueva: avisar ahí sería mentirle al usuario en su primera visita. */
+    var habiaControlador = ('serviceWorker' in navigator) && !!navigator.serviceWorker.controller;
+    function decir(t) { if (ver) ver.textContent = t; }
+
+    if (!('serviceWorker' in navigator) || location.protocol.indexOf('http') !== 0) {
+      decir('local (sin service worker)');
+      if (btn) btn.hidden = true;
+      return;
+    }
+
+    /* Le preguntamos la versión al service worker que está sirviendo de verdad.
+       Es la única forma de saber si el teléfono se quedó con la copia vieja. */
+    function pedirVersion() {
+      var c = navigator.serviceWorker.controller;
+      if (!c) { decir('recién instalada'); return; }
+      try {
+        var ch = new MessageChannel();
+        ch.port1.onmessage = function (e) { decir((e.data && e.data.version) || '?'); };
+        c.postMessage({ q: 'version' }, [ch.port2]);
+      } catch (e) { decir('?'); }
+    }
+
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').catch(function () {});
+      navigator.serviceWorker.register('sw.js').then(function (reg) {
+        function hayNueva() { if (bar) bar.hidden = false; }
+        if (reg.waiting && navigator.serviceWorker.controller) hayNueva();
+        reg.addEventListener('updatefound', function () {
+          var sw = reg.installing;
+          if (!sw) return;
+          sw.addEventListener('statechange', function () {
+            if (sw.state === 'installed' && navigator.serviceWorker.controller) hayNueva();
+          });
+        });
+        /* Buscar al abrir, cada vez que vuelves a la app y cada media hora.
+           En un teléfono la app casi nunca se cierra del todo: sin esto se
+           queda meses con la versión vieja guardada. */
+        function buscar() { try { return reg.update(); } catch (e) { return Promise.reject(e); } }
+        window.__buscarActualizacion = buscar;
+        buscar();
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) buscar(); });
+        setInterval(buscar, 30 * 60 * 1000);
+        pedirVersion();
+      }).catch(function () { decir('?'); });
+
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        pedirVersion();
+        if (habiaControlador && bar) bar.hidden = false;
+        habiaControlador = true;
+      });
     });
-  }
+
+    if (btn) btn.addEventListener('click', function () {
+      btn.disabled = true; btn.textContent = 'Buscando…';
+      var p = window.__buscarActualizacion ? window.__buscarActualizacion() : Promise.resolve();
+      Promise.resolve(p).catch(function () {}).then(function () {
+        setTimeout(function () {
+          btn.disabled = false;
+          btn.textContent = (bar && !bar.hidden) ? 'Hay una nueva: recarga' : 'Ya tienes la última';
+          setTimeout(function () { btn.textContent = 'Buscar actualización'; }, 4000);
+          pedirVersion();
+        }, 1200);
+      });
+    });
+  })();
 </script>
 </body>
 </html>

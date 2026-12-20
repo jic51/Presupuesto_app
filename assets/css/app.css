@@ -340,3 +340,11 @@ pre.code { background: var(--surface-2); border: 1px solid var(--ring); border-r
 details.rules { margin: .7rem 0; border: 1px solid var(--grid); border-radius: var(--radius); padding: .55rem .7rem; background: var(--surface-2); }
 details.rules > summary { cursor: pointer; font-weight: 600; font-size: .85rem; }
 details.rules .code { max-height: 220px; overflow: auto; margin: .5rem 0 0; }
+
+/* Aviso de versión nueva, pegado bajo el encabezado. */
+/* En flujo, no pegado: las pestañas ya ocupan ese sitio al hacer scroll. */
+#updBar { display: flex; gap: .7rem;
+  align-items: center; justify-content: center; flex-wrap: wrap;
+  padding: .5rem .9rem; font-size: .85rem; font-weight: 600;
+  background: var(--warning); color: #241a00; }
+#updBar[hidden] { display: none; }

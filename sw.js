@@ -1,7 +1,7 @@
 /* Service worker: deja la app disponible sin internet.
    Sube CACHE cuando cambie cualquier archivo. Los datos del usuario NO pasan
    por aquí: viven en localStorage y nunca salen del dispositivo. */
-var CACHE = 'finanzas-pro-v3.11.0';
+var CACHE = 'finanzas-pro-v3.12.0';
 var FILES = [
   './', './index.html', './manifest.webmanifest', './assets/icon.svg',
   './assets/css/app.css',
@@ -27,6 +27,15 @@ self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
     return Promise.all(ks.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
+});
+
+/* La app pregunta qué versión está sirviendo: sin esto, mirar la pantalla no
+   dice si el teléfono se quedó con la copia vieja guardada. */
+self.addEventListener('message', function (e) {
+  if (!e.data || e.data.q !== 'version') return;
+  var r = { version: CACHE.replace('finanzas-pro-v', '') };
+  if (e.ports && e.ports[0]) e.ports[0].postMessage(r);
+  else if (e.source) e.source.postMessage(r);
 });
 
 self.addEventListener('fetch', function (e) {
