@@ -195,3 +195,12 @@ cada semestre— salió otra tanda:
 | 85 | La nota de `unauthorized-domain` estaba suelta en la pantalla de entrada y se leía como un error, aun con el dominio bien puesto. | Plegada bajo "¿Google no te deja entrar?". |
 | 86 | **El teléfono se quedaba con la versión vieja y no había cómo saberlo.** El service worker ya pedía red primero, pero una app instalada casi nunca se cierra del todo: nunca buscaba si había algo nuevo, y la pantalla no decía qué versión estaba sirviendo. | La app busca actualización al abrir, cada vez que vuelves a ella y cada media hora. Cuando hay una, sale una barra amarilla con **Actualizar ahora**. En Ayuda se ve la versión que de verdad está sirviendo el service worker (no la que dice el código) y hay un botón **Buscar actualización** para forzarlo. |
 | 87 | **El teléfono arrancaba vacío aunque fuera la misma persona y la misma cuenta.** La configuración de Firebase vive en el `localStorage` de cada navegador: sin ella no hay sesión, sin sesión no hay nube, y la app no decía que faltaba ese paso. Había que volver a sacarla de la consola de Firebase. | Botón **Copiar configuración** en la pantalla de Nube, con la explicación de que cada dispositivo la necesita una vez. Se copia, se manda por WhatsApp y se pega en el otro aparato. |
+
+## Novena ronda: la nube solo despertaba al abrir su ventana
+
+| # | Lo que fallaba | Corrección |
+|---|---|---|
+| 88 | **La app solo se conectaba a Firebase al abrir la ventana de Nube.** Hasta entonces no subía lo que capturabas ni escuchaba lo que capturaba el otro. En un hogar compartido eso significa que el movimiento de ella no llegaba nunca si tú no abrías esa ventana, y lo que tú capturabas se quedaba esperando. | Se conecta al arrancar la app, siempre que haya configuración guardada. Sin internet no molesta: funciona igual y se reintenta solo. |
+| 89 | **Si la sesión se caía, nada lo decía.** Solo cambiaba un puntito de color en un botón. Se podía capturar durante días creyendo que se compartía. | Barra roja arriba: *"No estás conectado a la nube: lo que captures aquí no lo verá nadie más"*, con botón para entrar. Sale solo cuando la sesión ya se resolvió, no mientras carga. |
+| 90 | En un hogar, el puntito decía "al día" aunque nadie estuviera escuchando: no llegaba nada del otro y no se notaba. | Sin escucha viva, el puntito pasa a ámbar y lo dice. |
+| 91 | Cuando no había nada que subir, la subida no anotaba que estaba al día: el puntito se quedaba ámbar para siempre tras recibir un cambio del otro. | Nada que subir también se anota como al día. |

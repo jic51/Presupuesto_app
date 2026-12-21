@@ -583,7 +583,13 @@
       cfg.porUid = user.uid;
       var cfgHash = JSON.stringify(cfg).length + ':' + hashState({ transactions: [], planOverrides: cfg.planOverrides, fundOverrides: cfg.fundOverrides, debtOverrides: cfg.debtOverrides, debtSnapshots: cfg.debtSnapshots, merchantRules: cfg.merchantRules });
       if (cfgHash !== ultimaCfg) ops.push(function (b) { b.set(ref.collection('config').doc('estado'), cfg); });
-      if (!ops.length) return { subidos: 0, borrados: 0 };
+      /* Nada que subir también es estar al día: si no se anota, el puntito del
+         botón Nube se queda ámbar para siempre y parece que algo falta. */
+      if (!ops.length) {
+        guardarSent(hashMap(state.transactions || []));
+        try { localStorage.setItem(META_KEY, JSON.stringify(metaOf(state))); } catch (e) {}
+        return { subidos: 0, borrados: 0 };
+      }
       return enLotes(ops).then(function () {
         guardarSent(hashMap(state.transactions || []));
         ultimaCfg = cfgHash;

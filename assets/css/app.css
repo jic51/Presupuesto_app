@@ -348,3 +348,10 @@ details.rules .code { max-height: 220px; overflow: auto; margin: .5rem 0 0; }
   padding: .5rem .9rem; font-size: .85rem; font-weight: 600;
   background: var(--warning); color: #241a00; }
 #updBar[hidden] { display: none; }
+
+/* Aviso de sesión caída: mismo sitio que el de versión nueva, otro color. */
+#syncBar { display: flex; gap: .7rem; align-items: center; justify-content: center; flex-wrap: wrap;
+  padding: .5rem .9rem; font-size: .85rem; font-weight: 600;
+  background: var(--critical); color: #fff; }
+#syncBar[hidden] { display: none; }
+#syncBar .btn { background: rgba(255,255,255,.22); color: #fff; border-color: transparent; }

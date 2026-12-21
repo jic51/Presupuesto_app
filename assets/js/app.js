@@ -344,7 +344,7 @@
     if (t.id === 'btnTheme') { toggleTheme(); return; }
     if (t.id === 'btnWipe') { wipe(); return; }
     if (t.id === 'btnHelp') { document.getElementById('dlgHelp').showModal(); return; }
-    if (t.id === 'btnSync') { openSync(); return; }
+    if (t.id === 'btnSync' || t.id === 'syncBarIn') { openSync(); return; }
     if (t.id === 'dlgSyncClose') { document.getElementById('dlgSync').close(); return; }
     if (t.id === 'syncSave') {
       var cfgTxt = document.getElementById('syncCfg').value;
@@ -981,7 +981,11 @@
       if (!SY.currentUser()) { st = 'cfg'; t = 'Configurada, pero falta entrar con Google'; }
       else {
         var hg = SY.hogarLocal(), last = SY.lastPushed();
-        if (last && last.hash === SY.hashState(state)) {
+        if (hg && !SY.escuchando()) {
+          /* En un hogar, estar al día no basta: si nadie está escuchando, lo
+             que capture el otro no llega nunca y aquí no se nota. */
+          st = 'pend'; t = 'Hogar sin escuchar: no te llegaría lo que capture el otro. Abre Nube.';
+        } else if (last && last.hash === SY.hashState(state)) {
           st = 'on';
           t = (hg ? 'Hogar "' + (hg.nombre || 'compartido') + '" al día · ' : 'Al día en la nube · ') +
               new Date(last.at).toLocaleString('es-MX');
@@ -991,13 +995,18 @@
     if (syncLastError) { st = 'err'; t = 'Nube: ' + syncLastError; }
     b.dataset.sync = st;
     b.title = t;
+    /* Un puntito azul no alcanza: si la sesión se cayó, lo que captures se
+       queda en este aparato y nadie se entera hasta que falta un movimiento. */
+    var bar = document.getElementById('syncBar');
+    if (bar) bar.hidden = !(st === 'cfg' && authResuelta);
   }
 
-  var loginSynced = false, hadUser = false;
+  var loginSynced = false, hadUser = false, authResuelta = false;
   if (SY && SY.on) {
     SY.on(function (ev) {
       if (ev.type === 'auth') {
         syncLastError = '';
+        authResuelta = true;
         if (ev.user && !loginSynced) {
           loginSynced = true;
           /* Si ya perteneces a un hogar, manda el hogar: nada de bajar el
@@ -1200,5 +1209,18 @@
   render();
   measureSticky();
   setTimeout(avisoRespaldo, 1200);
+
+  /* Conectar al arrancar, no al abrir la ventana de Nube. Antes la app solo
+     se enlazaba cuando entrabas a esa pantalla: hasta entonces no subía lo que
+     capturabas ni escuchaba lo que capturaba el otro. En un hogar compartido
+     eso significa que el movimiento de ella no llegaba nunca si tú no abrías
+     esa ventana. */
+  if (SY && SY.getConfig()) {
+    SY.init().then(function () { syncBadge(); }).catch(function (e) {
+      /* Sin internet no es un error que valga la pena gritar: la app funciona
+         igual y se reintenta solo cuando vuelva la red. */
+      syncBadge();
+    });
+  }
   root.__FIN = { state: state, render: render, E: E, get active() { return active; }, set active(v) { active = v; } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
