@@ -681,7 +681,10 @@
       if (last && last.hash === hashState(pending)) return;        /* nada cambió */
       push(pending).then(function (m) { emit({ type: 'pushed', meta: m }); })
                    .catch(function (e) { emit({ type: 'error', error: e }); });
-    }, ms || 2500);
+      /* 1.2 s: suficiente para juntar varios cambios seguidos (corregir monto y
+         nota del mismo movimiento es una sola subida) y poco para que el otro
+         lo vea casi al instante. Antes eran 2.5 s y se notaba la espera. */
+    }, ms || 1200);
   }
 
   var API = {
