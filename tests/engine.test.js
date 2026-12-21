@@ -461,6 +461,38 @@ group('Empate de tasa: la tarjeta antes que el préstamo');
      { visa: a.payoff.visa_macu, loan: a.payoff.loan_01 });
 })();
 
+group('Cuentas de la casa: renombrar, ocultar, agregar');
+(function () {
+  var s = blank();
+  s.accountOverrides = {}; s.customAccounts = [];
+  var g = E.accountGroups(s);
+  ok(g[0].owner === 'conjunta' && g[1].owner === 'esposa' && g[2].owner === 'yo',
+     'los grupos salen en orden: conjuntas, Antonella, Jose', g.map(function (x) { return x.owner; }));
+  ok(g[0].accounts.length === 4 && g[2].accounts.length === 4,
+     'cada grupo trae sus cuentas', g.map(function (x) { return x.accounts.length; }));
+
+  s.accountOverrides.macu_savings = { name: 'Ahorro de Jose', short: 'Ahorro de Jose' };
+  ok(E.accountInfo(s, 'macu_savings').name === 'Ahorro de Jose', 'el nombre que pone la casa gana al del código');
+
+  s.accountOverrides.apple_anto = { hidden: true };
+  ok(!E.accounts(s).some(function (a) { return a.id === 'apple_anto'; }), 'una cuenta oculta sale de la lista');
+  ok(E.accounts(s, true).some(function (a) { return a.id === 'apple_anto'; }), 'pero sigue existiendo');
+  ok(E.accountInfo(s, 'apple_anto').name === 'Apple Card Anto',
+     'y un movimiento viejo suyo todavía encuentra su nombre');
+
+  s.customAccounts = [{ id: 'c_chase', name: 'Chase Anto', short: 'Chase', owner: 'esposa', custom: true }];
+  var g2 = E.accountGroups(s);
+  ok(g2[1].accounts.some(function (a) { return a.id === 'c_chase' && a.custom; }),
+     'una cuenta propia entra en el grupo de quien es');
+
+  /* Ocultar no puede tocar el dinero: el saldo capturado sigue contando. */
+  var c1 = E.cashPosition(blank(), CFG.PLAN.startMonth).total;
+  var oculto = blank(); oculto.accountOverrides = { macu_mm: { hidden: true } };
+  ok(E.cashPosition(oculto, CFG.PLAN.startMonth).total === E.r2(c1 - 2416.73),
+     'ocultar una cuenta sí la saca del efectivo disponible: ya no la miras', 
+     { antes: c1, despues: E.cashPosition(oculto, CFG.PLAN.startMonth).total });
+})();
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));

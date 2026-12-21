@@ -88,7 +88,7 @@ assets/js/storage.js    persistencia, migración desde la versión anterior, imp
 assets/js/ui.js         pestañas Hoy y Mes
 assets/js/ui-plan.js    pestañas Deudas, Plan e Histórico + gráfica
 assets/js/app.js        estado, eventos y arranque
-tests/                  313 pruebas que corren en Node, sin navegador
+tests/                  321 pruebas que corren en Node, sin navegador
 docs/                   diagnóstico financiero y lista de errores corregidos
 ```
 

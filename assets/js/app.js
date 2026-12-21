@@ -197,7 +197,7 @@
       id: g('fId') || S.newId(), date: date, subId: subId,
       amount: Math.abs(E.r2(amount)),
       merchant: g('fMerchant').trim().slice(0, 120),
-      account: CFG.accountById[g('fAccount')] ? g('fAccount') : 'macu_checking',
+      account: E.accountInfo(state, g('fAccount')) ? g('fAccount') : 'macu_checking',
       note: g('fNote').trim().slice(0, 300),
       type: it.catId === '1' ? 'income' : it.catId === '10' ? 'debt' : it.catId === '11' ? 'saving' : 'expense',
       gallons: it.fuel ? (parseFloat(g('fGal')) || null) : null,
@@ -327,6 +327,46 @@
     if (t.dataset.drill) { drill = t.dataset.drill; tab = 'tHoy'; render({ top: true }); return; }
     if (t.id === 'clearDrill') { drill = null; render(); return; }
     if (t.dataset.goto) { active = t.dataset.goto; tab = 'tMes'; render({ top: true }); return; }
+    if (t.dataset.accocultar) {
+      var idH = t.dataset.accocultar;
+      var ovH = state.accountOverrides[idH] || (state.accountOverrides[idH] = {});
+      ovH.hidden = !ovH.hidden;
+      var oculta = ovH.hidden;
+      if (!oculta) delete ovH.hidden;
+      if (!Object.keys(ovH).length) delete state.accountOverrides[idH];
+      persist(); render();
+      var saldoH = (state.cashBalances || {})[idH];
+      toast(oculta
+        ? 'Cuenta oculta.' + (saldoH && saldoH.balance != null
+            ? ' Ojo: su saldo de ' + M(saldoH.balance) + ' deja de contar en tu efectivo disponible.' : '')
+        : 'Cuenta visible otra vez.', oculta && saldoH ? 9000 : 5000);
+      return;
+    }
+    if (t.dataset.accborrar) {
+      var idB = t.dataset.accborrar;
+      var usada = state.transactions.some(function (x) { return x.account === idB; });
+      if (usada) { toast('Esa cuenta tiene movimientos: ocúltala en vez de borrarla.', 8000); return; }
+      var info = E.accountInfo(state, idB) || {};
+      if (!confirm('¿Eliminar la cuenta "' + (info.name || idB) + '"? No tiene movimientos.')) return;
+      state.customAccounts = (state.customAccounts || []).filter(function (a) { return a.id !== idB; });
+      delete state.accountOverrides[idB];
+      persist(); render(); toast('Cuenta eliminada.');
+      return;
+    }
+    if (t.id === 'accAgregar') {
+      var nom = String((document.getElementById('accNueva') || {}).value || '').trim();
+      if (!nom) { toast('Escribe el nombre de la cuenta.'); return; }
+      var dueno = (document.getElementById('accNuevaDueno') || {}).value || 'conjunta';
+      /* id propio y estable: el nombre puede cambiar mañana, el id no. */
+      var slug = nom.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 18) || 'cuenta';
+      var nid = 'c_' + slug + '_' + Date.now().toString(36);
+      state.customAccounts = (state.customAccounts || []).concat([
+        { id: nid, name: nom, short: nom, owner: dueno, affectsDebt: null, custom: true }
+      ]);
+      persist(); render();
+      toast('Cuenta "' + nom + '" agregada en ' + ((CFG.OWNERS || {})[dueno] || dueno) + '.');
+      return;
+    }
     if (t.dataset.debt) { openDebtDialog(t.dataset.debt); return; }
     if (t.id === 'fCancel') { clearForm(); return; }
     if (t.id === 'capReset') {
@@ -482,6 +522,24 @@
     }
     if (el.id === 'fileImport') { importFile(el.files[0], 'json'); el.value = ''; return; }
     if (el.id === 'fileCsv') { queueBankFiles(el.files); el.value = ''; return; }
+    if (el.classList.contains('accName')) {
+      var idN = el.dataset.acc, v = String(el.value).trim();
+      var base = (CFG.ACCOUNTS.filter(function (a) { return a.id === idN; })[0]) ||
+                 (state.customAccounts || []).filter(function (a) { return a.id === idN; })[0] || {};
+      var ovN = state.accountOverrides[idN] || (state.accountOverrides[idN] = {});
+      if (!v || v === base.name) { delete ovN.name; delete ovN.short; el.value = base.name || v; }
+      else { ovN.name = v; ovN.short = v; }
+      if (!Object.keys(ovN).length) delete state.accountOverrides[idN];
+      persist(); render(); toast('Cuenta renombrada.');
+      return;
+    }
+    if (el.classList.contains('accOwner')) {
+      var idO = el.dataset.acc;
+      var ovO = state.accountOverrides[idO] || (state.accountOverrides[idO] = {});
+      ovO.owner = el.value;
+      persist(); render(); toast('Cuenta movida a ' + ((CFG.OWNERS || {})[el.value] || el.value) + '.');
+      return;
+    }
     if (el.id === 'fSub') { syncFuelBox(); return; }
     if (el.id === 'fGal' || el.id === 'fAmount') { calcPpg(); return; }
     if (el.classList.contains('capMin') || el.classList.contains('capMax')) { saveCap(el); return; }
@@ -645,7 +703,7 @@
         var meta = IMP.readMeta(text);
         parsed = IMP.parseStatementText(text, {
           year: meta.year,
-          accountKind: CFG.accountById[meta.accountGuess] && CFG.accountById[meta.accountGuess].affectsDebt ? 'card' : 'checking'
+          accountKind: (E.accountInfo(state, meta.accountGuess) || {}).affectsDebt ? 'card' : 'checking'
         });
       }
     } catch (e) {
@@ -665,6 +723,7 @@
   }
 
   function paintBatch() {
+    if (UIM.usarEstado) UIM.usarEstado(state);
     document.getElementById('dlgImpBody').innerHTML = UIM.reviewPanel(impBatch);
     updateImpCount();
   }

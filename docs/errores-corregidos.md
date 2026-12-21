@@ -204,3 +204,12 @@ cada semestre— salió otra tanda:
 | 89 | **Si la sesión se caía, nada lo decía.** Solo cambiaba un puntito de color en un botón. Se podía capturar durante días creyendo que se compartía. | Barra roja arriba: *"No estás conectado a la nube: lo que captures aquí no lo verá nadie más"*, con botón para entrar. Sale solo cuando la sesión ya se resolvió, no mientras carga. |
 | 90 | En un hogar, el puntito decía "al día" aunque nadie estuviera escuchando: no llegaba nada del otro y no se notaba. | Sin escucha viva, el puntito pasa a ámbar y lo dice. |
 | 91 | Cuando no había nada que subir, la subida no anotaba que estaba al día: el puntito se quedaba ámbar para siempre tras recibir un cambio del otro. | Nada que subir también se anota como al día. |
+
+## Décima ronda: las cuentas dejan de estar escritas en el código
+
+| # | Lo que fallaba | Corrección |
+|---|---|---|
+| 92 | Los nombres de las cuentas eran genéricos y no decían de quién eran ("Cuenta de mi esposa", "Cuenta conjunta"): con once cuentas en una lista plana había que adivinar. | Nombres reales y **tres grupos**: conjuntas arriba, luego Antonella, luego Jose. En el formulario de captura y en la revisión de estados de cuenta. |
+| 93 | `OWNERS` decía "Yo" y "Mi esposa". En un hogar compartido los dos miran la misma pantalla: "yo" cambia de persona según quién abra la app. | Nombres propios: Jose, Antonella, Conjuntas (J&A). |
+| 94 | **Las cuentas vivían solo en el código.** Para renombrar una, ocultar la que no usan o agregar un banco nuevo había que editar `config.js` y publicar. | Tarjeta **Cuentas de la casa** en la pestaña Plan: renombrar, cambiar de dueño, ocultar y agregar. Se guarda en el estado, así que viaja a la nube y al respaldo, y se une por id entre los dos (si él renombra una y ella oculta otra, quedan las dos cosas). |
+| 95 | Faltaba la Apple Card de Antonella. | Agregada como cuenta y como deuda (falta su saldo y su APR), con su sub-ítem de pago 10.9. |

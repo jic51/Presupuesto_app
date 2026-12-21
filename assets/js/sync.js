@@ -253,7 +253,21 @@
     out.merchantRules  = Object.assign({}, viejo.merchantRules || {}, nuevo.merchantRules || {});
     out.cashBalances   = unionPorFecha(local.cashBalances, remote.cashBalances);
     out.debtOverrides  = Object.assign({}, viejo.debtOverrides || {}, nuevo.debtOverrides || {});
+    /* Las cuentas se unen por id: si él renombró una y ella ocultó otra, se
+       quedan las dos cosas en vez de ganar la última pantalla que guardó. */
+    out.accountOverrides = Object.assign({}, viejo.accountOverrides || {}, nuevo.accountOverrides || {});
+    out.customAccounts = unionPorId(local.customAccounts, remote.customAccounts);
     out.debtSnapshots  = unionSnaps(local.debtSnapshots, remote.debtSnapshots);
+    return out;
+  }
+  function unionPorId(a, b) {
+    var out = [], vistos = {};
+    [a || [], b || []].forEach(function (lista) {
+      lista.forEach(function (x) {
+        if (!x || !x.id || vistos[x.id]) return;
+        vistos[x.id] = 1; out.push(x);
+      });
+    });
     return out;
   }
   function unionPorFecha(a, b) {
@@ -279,7 +293,8 @@
 
   /* Lo que NO son movimientos: el plan compartido del hogar. */
   var CONFIG_KEYS = ['settings', 'planOverrides', 'fundOverrides', 'debtOverrides',
-                     'debtSnapshots', 'cashBalances', 'merchantRules'];
+                     'debtSnapshots', 'cashBalances', 'merchantRules',
+                     'accountOverrides', 'customAccounts'];
   function configOf(state) {
     var o = {};
     CONFIG_KEYS.forEach(function (k) { if (state[k] !== undefined) o[k] = state[k]; });

@@ -139,8 +139,12 @@
         return '<option value="' + attr(i.id) + '">' + esc(i.id + ' ' + i.name) + '</option>';
       }).join('') + '</optgroup>';
     }).join('');
-    var accs = CFG.ACCOUNTS.map(function (a) {
-      return '<option value="' + attr(a.id) + '">' + esc(a.name) + (a.affectsDebt ? ' — sube tu deuda' : '') + '</option>';
+    /* Agrupadas: lo conjunto arriba, luego cada persona. Con once cuentas en
+       una sola lista plana ya no se encontraba la propia. */
+    var accs = E.accountGroups(state).map(function (g) {
+      return '<optgroup label="' + attr(g.name) + '">' + g.accounts.map(function (a) {
+        return '<option value="' + attr(a.id) + '">' + esc(a.name) + (a.affectsDebt ? ' — sube tu deuda' : '') + '</option>';
+      }).join('') + '</optgroup>';
     }).join('');
     var today = E.todayISO();
     var def = E.monthKey(today) === mKey ? today : mKey + '-01';
@@ -191,7 +195,7 @@
 
     var rows = txs.map(function (t) {
       var it = CFG.itemsById[t.subId] || { name: '?' };
-      var acc = CFG.accountById[t.account] || { short: t.account, affectsDebt: null };
+      var acc = E.accountInfo(state, t.account) || { short: t.account, affectsDebt: null };
       var isIn = it.catId === '1';
       return '<tr' + (editId && t.id === editId ? ' class="editing"' : '') + '>' +
         '<td class="xs"><span class="b">' + esc(t.date.slice(5)) + '</span><br><span class="mut">S' + E.weekOfMonth(t.date) + '</span></td>' +

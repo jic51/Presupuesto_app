@@ -184,7 +184,7 @@
       '<div class="tiles" style="margin:0 0 .7rem">' +
         '<div class="tile"><div class="lab">En tus cuentas</div><div class="val">' + M(caja.total) + '</div>' +
           '<div class="hint">' + (caja.unknown ? caja.unknown + ' cuenta(s) sin saldo capturado' : 'todas capturadas') + '</div></div>' +
-        '<div class="tile"><div class="lab">Deuda del hogar</div><div class="val neg">' + M(caja.debt) + '</div><div class="hint">suma de las dos columnas</div></div>' +
+        '<div class="tile"><div class="lab">Deuda del hogar</div><div class="val neg">' + M(caja.debt) + '</div><div class="hint">lo de los dos, Antonella y Jose</div></div>' +
         '<div class="tile ' + (caja.net < 0 ? 'alarm' : '') + '"><div class="lab">Neto</div><div class="val ' + U.cls(caja.net) + '">' + U.signed(caja.net) + '</div>' +
           '<div class="hint">lo que tienes menos lo que deben</div></div>' +
         '<div class="tile"><div class="lab">Colchón de un mes</div><div class="val">' + M(caja.cushion) + '</div>' +
@@ -305,12 +305,66 @@
 
       fuelPanel(state) +
 
+      cuentasCard(state) +
+
       '<div class="card"><h2>Topes del plan <span class="mut sm">se guardan para todos los meses · las semanales se multiplican por las semanas de cada mes</span></h2>' +
       '<div class="tscroll" style="max-height:560px;overflow-y:auto"><table><thead><tr><th>Sub-ítem</th><th class="num">Mínimo</th><th class="num">Máximo</th><th></th></tr></thead>' +
       '<tbody>' + capRows.join('') + '</tbody></table></div>' +
       '<div style="margin-top:.7rem;display:flex;gap:.5rem;flex-wrap:wrap">' +
       '<button class="btn" id="capReset">Volver a los topes sugeridos</button>' +
       '<span class="sm mut">Cambia un número y se guarda al salir del campo.</span></div></div>';
+  }
+
+  /* ---------------------------------------------------------------
+     CUENTAS DE LA CASA
+     El catálogo del código es solo el arranque. Aquí se renombran, se
+     ocultan las que no usan y se agregan las que falten. Lo que se guarda
+     va al estado, así que viaja a la nube y al respaldo.
+     --------------------------------------------------------------- */
+  function cuentasCard(state) {
+    var usos = {};
+    (state.transactions || []).forEach(function (t) { usos[t.account] = (usos[t.account] || 0) + 1; });
+
+    var filas = E.accountGroups(state, true).map(function (g) {
+      return '<tr class="cat"><td colspan="4">' + esc(g.name) + '</td></tr>' +
+        g.accounts.map(function (a) {
+          var n = usos[a.id] || 0;
+          return '<tr class="sub' + (a.hidden ? ' mut' : '') + '">' +
+            '<td><input class="accName" data-acc="' + attr(a.id) + '" value="' + attr(a.name) + '" style="width:100%;max-width:260px">' +
+              '<br><span class="xs mut">' + (a.affectsDebt ? 'tarjeta: sube deuda · ' : '') +
+              (n ? n + ' movimiento(s)' : 'sin movimientos') + (a.custom ? ' · propia' : '') +
+              (a.hidden ? ' · <b>oculta</b>' : '') + '</span></td>' +
+            '<td><select class="accOwner" data-acc="' + attr(a.id) + '">' +
+              (CFG.OWNER_ORDER || ['conjunta', 'esposa', 'yo']).map(function (o) {
+                return '<option value="' + attr(o) + '"' + (o === a.owner ? ' selected' : '') + '>' +
+                       esc((CFG.OWNERS || {})[o] || o) + '</option>';
+              }).join('') + '</select></td>' +
+            '<td><button class="btn btn-sm" data-accocultar="' + attr(a.id) + '">' +
+              (a.hidden ? 'Mostrar' : 'Ocultar') + '</button></td>' +
+            '<td>' + (a.custom && !n
+              ? '<button class="btn btn-sm btn-danger" data-accborrar="' + attr(a.id) + '">Eliminar</button>'
+              : '<span class="xs mut">' + (a.custom ? 'tiene movimientos' : 'del catálogo') + '</span>') + '</td></tr>';
+        }).join('');
+    }).join('');
+
+    return '<div class="card"><h2>Cuentas de la casa ' +
+      '<span class="mut sm">renombra, oculta o agrega · se comparte con el hogar</span></h2>' +
+      '<div class="hint-box">Ocultar una cuenta la saca de las listas y de tu efectivo disponible, ' +
+      'pero <b>no borra nada</b>: los movimientos que ya tiene se siguen viendo y contando en el mes. ' +
+      'Si la vuelves a mostrar, su saldo vuelve a sumar. Eliminar solo se puede si la cuenta es tuya ' +
+      'y no tiene ni un movimiento.</div>' +
+      '<div class="tscroll" style="max-height:460px;overflow-y:auto"><table><thead><tr>' +
+      '<th>Cuenta</th><th>De quién</th><th></th><th></th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
+      '<div style="margin-top:.8rem;display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">' +
+      '<input id="accNueva" placeholder="nombre de la cuenta nueva" style="flex:1;min-width:200px">' +
+      '<select id="accNuevaDueno">' +
+        (CFG.OWNER_ORDER || ['conjunta', 'esposa', 'yo']).map(function (o) {
+          return '<option value="' + attr(o) + '">' + esc((CFG.OWNERS || {})[o] || o) + '</option>';
+        }).join('') + '</select>' +
+      '<button class="btn btn-pri btn-sm" id="accAgregar">Agregar cuenta</button></div>' +
+      '<p class="sm mut" style="margin:.5rem 0 0">Las cuentas que agregues aquí son de débito o efectivo. ' +
+      'Una tarjeta de crédito necesita además su saldo y su APR: eso se captura en la pestaña Deudas.</p>' +
+      '</div>';
   }
 
   /* ---------------------------------------------------------------

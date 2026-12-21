@@ -25,23 +25,30 @@
      -------------------------------------------------------------------------- */
   var ACCOUNTS = [
     /* balance = saldo que me diste el 19-dic-2026 (pantalla de MACU). Es el
-       punto de partida:
-       en la app lo puedes recapturar cuando quieras, no se queda viejo. */
-    { id: 'macu_checking', name: 'Débito MACU · Checking ID 50', short: 'Débito MACU',  affectsDebt: null, owner: 'yo', balance: 165.95 },
-    { id: 'macu_savings',  name: 'Primary Savings MACU · ID 01', short: 'Ahorro MACU',  affectsDebt: null, owner: 'yo', balance: 0 },
-    /* Money Market J&A = Jose & Antonella: es de los dos, no tuya sola. */
-    { id: 'macu_mm',       name: 'Money Market J&A MACU · ID 20', short: 'Money Market', affectsDebt: null, owner: 'conjunta', balance: 2416.73 },
-    { id: 'macu_visa',     name: 'Visa Platinum MACU',           short: 'Visa MACU',    affectsDebt: 'visa_macu', owner: 'yo' },
-    { id: 'apple_card',    name: 'Apple Card · GS Bank',         short: 'Apple Card',   affectsDebt: 'apple_card', owner: 'yo' },
-    /* La casa son dos personas: la app tiene que poder decir de quién salió
-       cada dólar, o los traspasos entre ustedes parecen ingresos y gastos. */
-    { id: 'conjunta',      name: 'Cuenta conjunta',              short: 'Conjunta',     affectsDebt: null, owner: 'conjunta' },
-    { id: 'esposa_banco',  name: 'Cuenta de mi esposa',          short: 'Cuenta esposa', affectsDebt: null, owner: 'esposa' },
-    { id: 'esposa_card',   name: 'Tarjeta de crédito de mi esposa', short: 'Tarjeta esposa', affectsDebt: 'esposa_card', owner: 'esposa' },
-    { id: 'cash',          name: 'Efectivo',                     short: 'Efectivo',     affectsDebt: null, owner: 'conjunta' },
-    { id: 'zelle',         name: 'Zelle / Venmo / Cash App',     short: 'Zelle/Venmo',  affectsDebt: null, owner: 'conjunta' }
-  ];
-  var OWNERS = { yo: 'Yo', esposa: 'Mi esposa', conjunta: 'Los dos' };
+       punto de partida: en la app lo puedes recapturar cuando quieras, no se
+       queda viejo. owner decide en qué grupo sale en la lista. */
+
+    /* --- Conjuntas (membresía 6221 y el loan de la 6041) --- */
+    { id: 'conjunta',      name: 'Débito MACU J&A',            short: 'Débito J&A',   affectsDebt: null, owner: 'conjunta' },
+    { id: 'macu_mm',       name: 'Money Market J&A',           short: 'Money Market', affectsDebt: null, owner: 'conjunta', balance: 2416.73 },
+    { id: 'cash',          name: 'Efectivo',                   short: 'Efectivo',     affectsDebt: null, owner: 'conjunta' },
+    { id: 'zelle',         name: 'Zelle / Venmo / Cash App',   short: 'Zelle/Venmo',  affectsDebt: null, owner: 'conjunta' },
+
+    /* --- Antonella --- */
+    { id: 'esposa_banco',  name: 'Débito MACU Anto',           short: 'Débito Anto',  affectsDebt: null, owner: 'esposa' },
+    { id: 'esposa_card',   name: 'Visa Platinum MACU Anto',    short: 'Visa Anto',    affectsDebt: 'esposa_card', owner: 'esposa' },
+    { id: 'apple_anto',    name: 'Apple Card Anto',            short: 'Apple Anto',   affectsDebt: 'apple_anto',  owner: 'esposa' },
+
+    /* --- Jose --- */
+    { id: 'macu_checking', name: 'Débito MACU Jose',           short: 'Débito Jose',  affectsDebt: null, owner: 'yo', balance: 165.95 },
+    { id: 'macu_savings',  name: 'Primary Savings Jose',       short: 'Ahorro Jose',  affectsDebt: null, owner: 'yo', balance: 0 },
+    { id: 'macu_visa',     name: 'Visa Platinum MACU Jose',    short: 'Visa Jose',    affectsDebt: 'visa_macu', owner: 'yo' },
+    { id: 'apple_card',    name: 'Apple Card Jose',            short: 'Apple Jose',   affectsDebt: 'apple_card', owner: 'yo' }
+  ];  /* Nombres propios, no "yo" y "mi esposa": en un hogar compartido cada quien
+     mira la misma pantalla y "yo" cambia de persona según quién la abre.
+     ORDEN: lo conjunto arriba, luego Antonella, luego Jose. */
+  var OWNERS = { conjunta: 'Conjuntas (J&A)', esposa: 'Antonella', yo: 'Jose' };
+  var OWNER_ORDER = ['conjunta', 'esposa', 'yo'];
 
   /* --------------------------------------------------------------------------
      DEUDAS — saldos al 30 de noviembre de 2026.
@@ -73,7 +80,11 @@
       note: 'En tus estados salen pagos de $100 a $1,000 (CFNA PYMT) desde 2024, pero nunca estuvo en el plan. Falta su saldo, su cupo y su APR: entra a tu cuenta de Credit First y captúralos.' },
     /* La tarjeta de tu esposa: en cero, y por eso estás comprando con ella.
        Que esté en cero no la hace gratis — la deuda de la casa es la suma. */
-    { id: 'esposa_card', name: 'Tarjeta de crédito de mi esposa', short: 'Tarjeta esposa', kind: 'card',
+    { id: 'apple_anto', name: 'Apple Card Anto', short: 'Apple Anto', kind: 'card',
+      apr: null, minPayment: null, balance: null, priority: 8, payCatId: '10.9',
+      needsInput: true, owner: 'esposa', limit: null,
+      note: 'Falta su saldo, su cupo y su APR. Si no la usan, déjala oculta desde Plan → Cuentas.' },
+    { id: 'esposa_card', name: 'Visa Platinum MACU Anto', short: 'Visa Anto', kind: 'card',
       apr: null, minPayment: null, balance: 0, priority: 7, payCatId: '10.7',
       needsInput: true, owner: 'esposa', limit: null,
       note: 'Dijiste que está en $0 y que empezaste a usarla para que tu Visa no siga subiendo. Captura su cupo y su APR: si su APR es más alto que el de la Visa, mover el gasto ahí sale más caro, no más barato.' }
@@ -204,8 +215,9 @@
       { id: '10.4', name: 'Pago Apple Card', hint: 'GS Bank · falta saldo y APR', kind: 'debt', debtId: 'apple_card' },
       { id: '10.5', name: 'Abono extraordinario a deuda', hint: 'Taxes, ventas, cheque extra de 5.ª semana', kind: 'debt', debtId: null, extra: true },
       { id: '10.6', name: 'Pago Credit First (CFNA)', hint: 'Aparece en tus estados desde 2024; falta saldo y APR', kind: 'debt', debtId: 'cfna' },
-      { id: '10.7', name: 'Pago tarjeta de mi esposa', hint: 'Está en $0 hoy; lo que compres ahí hay que pagarlo igual', kind: 'debt', debtId: 'esposa_card' },
-      { id: '10.8', name: 'Pago Loan MACU ID 01', hint: 'Los traspasos "TO L01" de tus estados · falta su APR', kind: 'debt', debtId: 'loan_01' }
+      { id: '10.7', name: 'Pago Visa Platinum MACU Anto', hint: 'Está en $0 hoy; lo que compres ahí hay que pagarlo igual', kind: 'debt', debtId: 'esposa_card' },
+      { id: '10.8', name: 'Pago Signature Loan J&A (6041)', hint: '12.74% APR · mín $370.51 · conjunto', kind: 'debt', debtId: 'loan_01' },
+      { id: '10.9', name: 'Pago Apple Card Anto', hint: 'Falta su saldo y su APR', kind: 'debt', debtId: 'apple_anto' }
     ]},
 
     { id: '11', title: 'AHORRO Y FONDOS', kind: 'saving', items: [
@@ -225,7 +237,7 @@
   ];
 
   var CFG = {
-    PLAN: PLAN, ACCOUNTS: ACCOUNTS, OWNERS: OWNERS, DEBTS: DEBTS, FUNDS: FUNDS, CATALOG: CATALOG,
+    PLAN: PLAN, ACCOUNTS: ACCOUNTS, OWNERS: OWNERS, OWNER_ORDER: OWNER_ORDER, DEBTS: DEBTS, FUNDS: FUNDS, CATALOG: CATALOG,
 
     /* Índices de búsqueda rápida */
     itemsById: (function () {

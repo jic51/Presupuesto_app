@@ -703,6 +703,69 @@
      ALERTAS — lo que el tablero debe gritar
      ======================================================================== */
   /* ---------------------------------------------------------------
+     CUENTAS DE LA CASA
+     El catálogo de config.js es el punto de partida, no la última palabra:
+     cada hogar renombra, oculta y agrega las suyas. Eso vive en el estado
+     (y por tanto viaja en la nube y en el respaldo), nunca en el código.
+     --------------------------------------------------------------- */
+  function ownerRank(o) {
+    var ord = CFG.OWNER_ORDER || ['conjunta', 'esposa', 'yo'];
+    var i = ord.indexOf(o || 'yo');
+    return i < 0 ? ord.length : i;
+  }
+
+  function accounts(state, todas) {
+    var ov = (state && state.accountOverrides) || {};
+    var extra = (state && state.customAccounts) || [];
+    var base = CFG.ACCOUNTS.concat(extra);
+    var vistos = {};
+    var out = [];
+    base.forEach(function (a) {
+      if (!a || !a.id || vistos[a.id]) return;
+      vistos[a.id] = 1;
+      var o = ov[a.id] || {};
+      var owner = o.owner || a.owner || 'yo';
+      out.push({
+        id: a.id,
+        name: o.name || a.name,
+        short: o.short || a.short || o.name || a.name,
+        owner: owner,
+        ownerName: (CFG.OWNERS || {})[owner] || owner,
+        affectsDebt: a.affectsDebt || null,
+        balance: a.balance != null ? a.balance : null,
+        custom: !!a.custom,
+        hidden: !!o.hidden
+      });
+    });
+    out.sort(function (x, y) { return ownerRank(x.owner) - ownerRank(y.owner); });
+    return todas ? out : out.filter(function (a) { return !a.hidden; });
+  }
+
+  /* Una cuenta por id, esté oculta o no: un movimiento viejo de una cuenta
+     que hoy está escondida sigue necesitando su nombre para mostrarse. */
+  function accountInfo(state, id) {
+    var todas = accounts(state, true);
+    for (var i = 0; i < todas.length; i++) if (todas[i].id === id) return todas[i];
+    return null;
+  }
+
+  /* Agrupadas para pintar la lista: conjuntas arriba, luego cada persona. */
+  function accountGroups(state, todas) {
+    var ord = CFG.OWNER_ORDER || ['conjunta', 'esposa', 'yo'];
+    var porDueno = {};
+    accounts(state, todas).forEach(function (a) {
+      (porDueno[a.owner] = porDueno[a.owner] || []).push(a);
+    });
+    var out = [];
+    ord.concat(Object.keys(porDueno)).forEach(function (o) {
+      if (!porDueno[o] || !porDueno[o].length) return;
+      out.push({ owner: o, name: (CFG.OWNERS || {})[o] || o, accounts: porDueno[o] });
+      porDueno[o] = null;
+    });
+    return out;
+  }
+
+  /* ---------------------------------------------------------------
      EFECTIVO CONTRA DEUDA
      El saldo de las cuentas no se deduce de los movimientos (nunca vas a
      capturar absolutamente todo): lo dice el banco y tú lo recapturas. Lo
@@ -711,11 +774,11 @@
      --------------------------------------------------------------- */
   function cashPosition(state, mKey) {
     var ov = state.cashBalances || {};
-    var rows = CFG.ACCOUNTS.filter(function (a) { return !a.affectsDebt; }).map(function (a) {
+    var rows = accounts(state).filter(function (a) { return !a.affectsDebt; }).map(function (a) {
       var o = ov[a.id] || {};
       var bal = o.balance != null ? Number(o.balance) : (a.balance != null ? a.balance : null);
-      return { id: a.id, name: a.name, short: a.short, owner: a.owner || 'yo',
-               ownerName: (CFG.OWNERS || {})[a.owner || 'yo'] || 'Yo',
+      return { id: a.id, name: a.name, short: a.short, owner: a.owner,
+               ownerName: a.ownerName,
                balance: bal == null ? null : r2(bal),
                capturedAt: o.at || null, fromYou: o.balance != null };
     });
@@ -1028,6 +1091,7 @@
     rollup: rollup, cashflow: cashflow, amortize: amortize, whatIf: whatIf,
     trailing: trailing, cutPlan: cutPlan, merchantReport: merchantReport, fuelReport: fuelReport,
     householdDebt: householdDebt, cashPosition: cashPosition, ownerSplit: ownerSplit,
+    accounts: accounts, accountInfo: accountInfo, accountGroups: accountGroups,
     audit: audit, alerts: alerts
   };
 

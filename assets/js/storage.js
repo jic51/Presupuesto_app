@@ -32,6 +32,10 @@
          No se calcula de los movimientos porque nunca vas a capturar TODO:
          el saldo lo dice el banco y tú lo recapturas cuando quieras. */
       cashBalances: {},
+      /* Las cuentas de la casa no son las del código: aquí se renombran, se
+         ocultan y se agregan. Viaja en la nube y en el respaldo. */
+      accountOverrides: {},     /* { id: {name, short, owner, hidden} } */
+      customAccounts: [],       /* cuentas que no vienen en el catálogo */
       fundOverrides: {},
       trash: []
     };
@@ -62,6 +66,15 @@
     out.transactions = (s.transactions || []).map(function (t) { return normalizeTx(t, legacy); }).filter(Boolean);
     out.debtSnapshots = (s.debtSnapshots || []).filter(function (x) { return x && x.debtId && x.month; });
     out.cashBalances = Object.assign({}, s.cashBalances || {});
+    out.accountOverrides = Object.assign({}, s.accountOverrides || {});
+    /* Una cuenta propia sin id o sin nombre no se puede pintar ni referenciar:
+       se descarta en vez de dejar un hueco en la lista. */
+    out.customAccounts = (s.customAccounts || []).filter(function (a) {
+      return a && a.id && a.name;
+    }).map(function (a) {
+      return { id: String(a.id), name: String(a.name), short: String(a.short || a.name),
+               owner: a.owner || 'yo', affectsDebt: a.affectsDebt || null, custom: true };
+    });
     /* Los traspasos "TO L01" quedaron marcados (o movidos al 10.8) cuando no se
        sabía si el "01" era la Visa o el otro loan. Ya se sabe: el L0001 de la
        membresía 6179 es la Visa, y el loan conjunto va bajo la 6041, que nunca

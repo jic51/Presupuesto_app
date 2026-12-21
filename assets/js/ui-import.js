@@ -31,10 +31,17 @@
     return sel ? h2.replace('value="' + sel + '"', 'value="' + sel + '" selected') : h2;
   }
 
+  /* El estado manda: las cuentas que el hogar renombró u ocultó valen aquí
+     igual que en el formulario de captura. */
+  var estado = null;
+  function usarEstado(s) { estado = s || null; }
+
   function accOptions(sel) {
-    return CFG.ACCOUNTS.map(function (a) {
-      return '<option value="' + a.id + '"' + (a.id === sel ? ' selected' : '') + '>' +
-             esc(a.short || a.name) + '</option>';
+    return E.accountGroups(estado).map(function (g) {
+      return '<optgroup label="' + esc(g.name) + '">' + g.accounts.map(function (a) {
+        return '<option value="' + a.id + '"' + (a.id === sel ? ' selected' : '') + '>' +
+               esc(a.short || a.name) + '</option>';
+      }).join('') + '</optgroup>';
     }).join('');
   }
 
@@ -120,7 +127,7 @@
            '<div class="imp-tl">' + esc(label) + '</div></div>';
   }
 
-  var API = { reviewPanel: reviewPanel, catOptions: catOptions, accOptions: accOptions, rowState: rowState };
+  var API = { reviewPanel: reviewPanel, catOptions: catOptions, accOptions: accOptions, rowState: rowState, usarEstado: usarEstado };
   root.FinUIImport = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
