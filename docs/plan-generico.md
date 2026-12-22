@@ -92,3 +92,54 @@ El mismo método de siempre: las pruebas en Node tienen que seguir verdes antes
 y después, y hay que abrir un respaldo de ustedes de antes del cambio y
 comprobar que da los mismos números. Si un paso no se puede probar así, el
 paso está mal planteado.
+
+---
+
+# Que otros la usen sin usar tu Firebase
+
+Decisión de Jose, 21-dic-2026: la app abierta para quien quiera, pero **su
+proyecto de Firebase es suyo**. Nadie más guarda datos ahí, y su casa no la ve
+nadie.
+
+## Hecho (versión 3.17.0)
+
+**La configuración viene de fábrica.** `assets/js/firebase-config.js` trae la
+del proyecto `presupuesto-jose`. Ya no hay que pegar nada en cada aparato:
+abrir la app y entrar con Google. La configuración pegada a mano sigue
+existiendo y **gana** sobre la de fábrica, para quien traiga su propio
+proyecto.
+
+**La puerta es una lista, no el código.** Las reglas de Firestore exigen un
+documento con tu correo en la colección `permitidos`. Esa lista se escribe
+solo desde la consola de Firebase: ni la app ni nadie puede tocarla.
+
+Consecuencia: un desconocido puede entrar con su Google al proyecto de Jose
+y **no lee ni escribe absolutamente nada**. Ni siquiera puede crear su propio
+hogar. Lo único que le queda es *Nube → Usar mi propio proyecto de Firebase*,
+que son siete pasos y le cuesta cero.
+
+Y los correos de la casa **no están en el código**: viven en la consola. Nadie
+los lee en el repositorio, y agregar a alguien no requiere publicar nada.
+
+## Lo que falta para cobrar por el alojamiento
+
+Hoy la app no tiene servidor propio: es un sitio estático. Cobrar por "yo te
+guardo los datos" necesita tres cosas que hoy no existen:
+
+1. **Un backend tuyo.** Cloud Functions o similar, para que el alta de una
+   casa nueva no sea un paso manual en la consola. Hoy agregar a alguien a
+   `permitidos` lo haces tú a mano, que para dos personas está bien y para
+   doscientas no.
+2. **Separación por casa y control de uso.** Saber cuánto consume cada hogar,
+   y poder cortarle si deja de pagar. Firestore lo permite, pero hay que
+   escribirlo.
+3. **Cobro.** Stripe u otro, y la parte legal de guardar datos financieros de
+   terceros, que no es menor.
+
+Nada de eso bloquea lo de hoy. El camino hasta ahí es:
+
+- **Hoy:** cada casa trae su propio Firebase gratis. Cuesta cero a los dos
+  lados y escala sin que tú hagas nada.
+- **Si hay demanda:** un alta automática en el proyecto de Jose, con un límite
+  de casas y cobro desde el primer día. No antes: alojar gratis a desconocidos
+  es exactamente lo que no quiere.

@@ -61,12 +61,20 @@
   /* ---------------- configuración guardada ---------------- */
   /* La config web de Firebase NO es un secreto: identifica el proyecto, no da
      acceso. Quien protege los datos son las reglas de seguridad del proyecto. */
-  function getConfig() {
+  /* La que trae la app de fábrica: así no hay que pegar nada en cada aparato.
+     La pegada a mano gana, para quien use su propio proyecto. */
+  function configDeFabrica() {
+    var c = root.FIREBASE_CONFIG;
+    return (c && c.apiKey) ? c : null;
+  }
+  function configPropia() {
     try { var r = JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); return r && r.apiKey ? r : null; }
     catch (e) { return null; }
   }
+  function getConfig() { return configPropia() || configDeFabrica(); }
+
   function setConfig(cfg) {
-    if (!cfg) { localStorage.removeItem(CFG_KEY); return null; }
+    if (!cfg) { localStorage.removeItem(CFG_KEY); return configDeFabrica(); }
     var need = ['apiKey', 'authDomain', 'projectId', 'appId'];
     for (var i = 0; i < need.length; i++) {
       if (!cfg[need[i]]) throw new Error('Falta "' + need[i] + '" en la configuración que pegaste.');
@@ -688,6 +696,7 @@
   }
 
   var API = {
+    configPropia: configPropia, configDeFabrica: configDeFabrica,
     decide: decide, hashState: hashState, metaOf: metaOf, parseConfig: parseConfig,
     hashTx: hashTx, hashMap: hashMap, diffTx: diffTx, mergeTx: mergeTx,
     mergeConfig: mergeConfig, configOf: configOf, CONFIG_KEYS: CONFIG_KEYS,

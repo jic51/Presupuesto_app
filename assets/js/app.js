@@ -463,8 +463,8 @@
       return;
     }
     if (t.id === 'syncForget') {
-      if (!confirm('Esto solo olvida la configuración de Firebase en este dispositivo. Tus movimientos no se tocan. ¿Seguir?')) return;
-      SY.setConfig(null); paintSync('Configuración olvidada.'); return;
+      if (!confirm('Esto deja de usar TU proyecto de Firebase en este dispositivo y vuelve al de la app. Tus movimientos no se tocan. ¿Seguir?')) return;
+      SY.setConfig(null); paintSync('Listo: este dispositivo vuelve al proyecto de la app.'); return;
     }
     if (t.id === 'syncIn')   { toast('Abriendo la ventana de Google…', 6000); SY.signIn().then(function () { paintSync(''); }).catch(syncErr); return; }
     if (t.id === 'syncOut')  { SY.signOut().then(function () { loginSynced = false; paintSync('Sesión cerrada. Tus datos siguen aquí.'); syncBadge(); }); return; }
@@ -786,27 +786,42 @@
      La app nunca depende de la nube para funcionar. */
   /* Dos espacios: tu copia personal (solo tú) y el hogar (los correos que
      estén en su lista). Nadie más, ni siquiera otro usuario con sesión. */
+  /* La puerta del proyecto es una colección "permitidos": un documento por
+     correo, creados a mano en la consola. Sin eso no se entra ni a leer ni a
+     escribir, aunque entres con Google. Agregar a alguien NO requiere volver a
+     publicar reglas, y así los correos de la casa no viven en el código. */
   var REGLAS = [
     'rules_version = "2";',
     'service cloud.firestore {',
     '  match /databases/{database}/documents {',
     '',
+    '    // Tu correo, solo si Google lo dio por verificado.',
+    '    function correo() {',
+    '      return request.auth != null && request.auth.token.email_verified == true',
+    '        ? request.auth.token.email.lower() : "sin-correo";',
+    '    }',
+    '',
+    '    // La puerta: un documento con tu correo de nombre en "permitidos".',
+    '    function invitado() {',
+    '      return exists(/databases/$(database)/documents/permitidos/$(correo()));',
+    '    }',
+    '',
+    '    // Esa lista solo se toca desde la consola de Firebase.',
+    '    match /permitidos/{quien} {',
+    '      allow read, write: if false;',
+    '    }',
+    '',
     '    match /usuarios/{uid}/{documento=**} {',
-    '      allow read, write: if request.auth != null && request.auth.uid == uid;',
+    '      allow read, write: if invitado() && request.auth.uid == uid;',
     '    }',
     '',
     '    match /hogares/{hogar} {',
-    '      function miembro() {',
-    '        return request.auth != null &&',
-    '               request.auth.token.email.lower() in resource.data.correos;',
-    '      }',
-    '      allow read, update: if miembro();',
-    '      allow create: if request.auth != null &&',
-    '        request.auth.token.email.lower() in request.resource.data.correos;',
+    '      allow read, update: if invitado() && correo() in resource.data.correos;',
+    '      allow create: if invitado() &&',
+    '        correo() in request.resource.data.correos;',
     '',
     '      match /{documento=**} {',
-    '        allow read, write: if request.auth != null &&',
-    '          request.auth.token.email.lower() in',
+    '        allow read, write: if invitado() && correo() in',
     '          get(/databases/$(database)/documents/hogares/$(hogar)).data.correos;',
     '      }',
     '    }',
@@ -821,67 +836,83 @@
     return '<details class="rules"' + (abierto ? ' open' : '') + '>' +
       '<summary>' + esc(titulo || 'Reglas de Firestore — cópialas y publícalas') + '</summary>' +
       '<p class="sm mut" style="margin:.5rem 0 .4rem">En Firebase: <b>Firestore Database → Reglas</b>, ' +
-      'borra lo que haya, pega esto y pulsa <b>Publicar</b>. Son las que dejan entrar a las dos cuentas ' +
-      'del hogar y a nadie más.</p>' +
+      'borra lo que haya, pega esto y pulsa <b>Publicar</b>. Dejan entrar solo a quien tenga su documento ' +
+      'en la colección <code>permitidos</code> <i>y</i> esté en los correos de su hogar. ' +
+      'Un desconocido puede entrar con su Google y no lee ni escribe nada.</p>' +
       '<button class="btn btn-sm" id="copyRules">Copiar reglas</button>' +
       '<pre class="code">' + esc(REGLAS) + '</pre></details>';
   }
 
   function syncPanel() {
-    var cfg = SY.getConfig(), u = SY.currentUser(), last = SY.lastPushed();
+    var cfg = SY.getConfig(), propia = SY.configPropia(), u = SY.currentUser(), last = SY.lastPushed();
     var h = '';
 
     /* El dominio desde donde se abre la app tiene que estar autorizado en
        Firebase o Google rechaza la entrada. En GitHub Pages NO viene puesto. */
     var dominio = location.hostname || 'localhost';
 
-    if (!cfg) {
-      h += '<p class="sm">Tus datos viven en este navegador. Si lo limpias o cambias de teléfono, ' +
-           'solo el respaldo <b>.json</b> los recupera. La copia en la nube hace eso solo, con tu propia ' +
-           'cuenta de Firebase (plan gratuito: te sobra muchísimo para esto).</p>' +
+    /* Los siete pasos de alta solo le interesan a quien quiera SU proyecto.
+       Para esta casa la app ya trae el suyo: entrar y ya. */
+    function altaPropia() {
+      return '<p class="sm">Con tu propio proyecto de Firebase los datos quedan en tu cuenta de Google, ' +
+           'no en la de nadie más. Plan gratuito: te sobra muchísimo para esto.</p>' +
            '<ol class="sm" style="padding-left:1.1rem;display:grid;gap:.45rem;margin:.8rem 0">' +
            '<li>Entra a <b>console.firebase.google.com</b> y crea un proyecto (sin Analytics).</li>' +
            '<li>Dentro, <b>Compilación → Authentication → Comenzar → Google → Habilitar</b>.</li>' +
            '<li>Ahí mismo, <b>Authentication → Settings → Dominios autorizados → Agregar dominio</b>, ' +
            'y agrega este: <code>' + esc(dominio) + '</code> ' +
            '<button class="btn btn-sm" id="copyDom">Copiar</button><br>' +
-           '<span class="mut">Sin este paso Google rechaza la entrada con "unauthorized-domain": ' +
-           'GitHub Pages no viene autorizado de fábrica.</span></li>' +
+           '<span class="mut">Sin este paso Google rechaza la entrada con "unauthorized-domain".</span></li>' +
            '<li><b>Compilación → Firestore Database → Crear base de datos</b> (modo producción).</li>' +
-           '<li>En <b>Reglas</b>, pega esto y publica:' + reglasBlock(true, 'Reglas de Firestore') +
-           'Con esto <i>solo tú</i> y quien invites a tu hogar pueden leer y escribir estos datos.</li>' +
+           '<li>Crea la colección <code>permitidos</code> con un documento por persona: ' +
+           'el <b>nombre del documento es el correo</b>, en minúsculas. Sin eso no entra nadie, ni tú.</li>' +
+           '<li>En <b>Reglas</b>, pega esto y publica:' + reglasBlock(true, 'Reglas de Firestore') + '</li>' +
            '<li>En <b>⚙ Configuración del proyecto → Tus apps → Web (&lt;/&gt;)</b>, registra la app y ' +
            'copia el bloque <code>firebaseConfig</code>. Pégalo aquí tal cual, con todo y los ' +
            '<code>import</code> y los comentarios: yo saco lo que sirve.</li>' +
            '</ol>' +
            '<textarea id="syncCfg" rows="7" placeholder="const firebaseConfig = { apiKey: ... };"></textarea>' +
-           '<div class="df" style="padding:.6rem 0 0;border:0"><button class="btn btn-pri" id="syncSave">Guardar configuración</button></div>' +
+           '<div class="df" style="padding:.6rem 0 0;border:0;flex-wrap:wrap">' +
+           '<button class="btn btn-pri" id="syncSave">Guardar configuración</button>' +
+           (propia ? '<button class="btn btn-danger btn-sm" id="syncForget">Volver al proyecto de la app</button>' : '') +
+           '</div>' +
            '<p class="sm mut">Esa configuración no es una contraseña: identifica tu proyecto. Quien protege ' +
-           'tus datos son las reglas del paso 5. Lo que <b>nunca</b> debes pegar aquí es una llave de ' +
+           'tus datos son las reglas. Lo que <b>nunca</b> debes pegar aquí es una llave de ' +
            '"cuenta de servicio": esa sí da acceso total, y la app la rechaza a propósito.</p>';
+    }
+
+    /* Sin configuración de fábrica ni propia (el archivo no cargó): el alta es
+       lo único que se puede ofrecer. */
+    if (!cfg) {
+      h += '<p class="sm">Tus datos viven solo en este navegador. Si lo limpias o cambias de teléfono, ' +
+           'solo el respaldo <b>.json</b> los recupera.</p>' + altaPropia();
       return h;
     }
 
     /* La configuración vive en el localStorage de CADA navegador: el teléfono
        arranca en blanco aunque sea la misma persona y la misma cuenta. Sin este
        botón había que ir a buscarla otra vez a la consola de Firebase. */
-    h += '<p class="sm">Proyecto <b>' + esc(cfg.projectId) + '</b>. ' +
-         '<button class="btn btn-sm" id="copyCfg">Copiar configuración</button></p>' +
-         '<p class="sm mut" style="margin:-.3rem 0 .7rem">Cada dispositivo necesita esta configuración una vez. ' +
-         'Cópiala, mándatela (WhatsApp, correo) y pégala en el otro aparato: ahí entras con tu cuenta y baja todo.</p>';
     if (!u) {
-      h += '<p class="sm">Entra con la misma cuenta de Google en cada dispositivo: eso es lo que une tus copias.</p>' +
-           /* Plegado: puesto así, en seco, parecía un error cuando no lo era. */
+      h += propia
+        ? '<p class="sm">Proyecto <b>' + esc(cfg.projectId) + '</b> (el tuyo). ' +
+          '<button class="btn btn-sm" id="copyCfg">Copiar configuración</button></p>'
+        : '<p class="sm">No hay nada que configurar: entra con tu cuenta de Google y listo, ' +
+          'en este y en cualquier otro aparato.</p>';
+      h += '<div class="df" style="padding:.6rem 0 0;border:0;flex-wrap:wrap">' +
+           '<button class="btn btn-pri" id="syncIn">Entrar con Google</button></div>' +
            '<details class="rules"><summary>¿Google no te deja entrar?</summary>' +
-           '<p class="sm mut" style="margin:.5rem 0 0">Si dice <b>unauthorized-domain</b>, falta agregar <code>' + esc(dominio) +
-           '</code> en Firebase → Authentication → Settings → Dominios autorizados. ' +
-           '<button class="btn btn-sm" id="copyDom">Copiar dominio</button></p></details>' +
-           '<div class="df" style="padding:.6rem 0 0;border:0;flex-wrap:wrap">' +
-           '<button class="btn btn-pri" id="syncIn">Entrar con Google</button>' +
-           '<button class="btn btn-danger btn-sm" id="syncForget">Olvidar configuración</button></div>' +
-           reglasBlock(false);
+           '<p class="sm mut" style="margin:.5rem 0 0">Si dice <b>unauthorized-domain</b>, falta agregar <code>' +
+           esc(dominio) + '</code> en Firebase → Authentication → Settings → Dominios autorizados. ' +
+           '<button class="btn btn-sm" id="copyDom">Copiar dominio</button></p>' +
+           '<p class="sm mut">Si dice que no tienes permiso, tu correo todavía no está en la lista ' +
+           '<code>permitidos</code> del proyecto.</p></details>' +
+           '<details class="rules"><summary>Usar mi propio proyecto de Firebase</summary>' +
+           altaPropia() + '</details>';
       return h;
     }
+
+    h += '<p class="sm">Proyecto <b>' + esc(cfg.projectId) + '</b>' + (propia ? ' (el tuyo)' : '') + '. ' +
+         (propia ? '<button class="btn btn-sm" id="copyCfg">Copiar configuración</button>' : '') + '</p>';
 
     h += hogarPanel(u);
     h += '<p class="sm">Sesión de <b>' + esc(u.email || u.uid) + '</b>. ' +

@@ -1,12 +1,13 @@
 /* Service worker: deja la app disponible sin internet.
    Sube CACHE cuando cambie cualquier archivo. Los datos del usuario NO pasan
    por aquí: viven en localStorage y nunca salen del dispositivo. */
-var CACHE = 'finanzas-pro-v3.16.0';
+var CACHE = 'finanzas-pro-v3.17.0';
 var FILES = [
   './', './index.html', './manifest.webmanifest', './assets/icon.svg',
   './assets/css/app.css',
   './assets/js/config.js', './assets/js/engine.js', './assets/js/storage.js',
-  './assets/js/classify.js', './assets/js/import.js', './assets/js/pdf-read.js', './assets/js/sync.js',
+  './assets/js/classify.js', './assets/js/import.js', './assets/js/pdf-read.js',
+  './assets/js/firebase-config.js', './assets/js/sync.js',
   './assets/js/ui.js', './assets/js/ui-import.js', './assets/js/ui-plan.js', './assets/js/app.js'
 ];
 /* pdf.js pesa ~1.7 MB: se guarda aparte y sin bloquear la instalación. Si falla
