@@ -542,6 +542,46 @@ group('Diezmo, estados del ingreso y arreglos del hogar');
   ok(CFG.FUNDS.some(function (f) { return f.id === 'f_hogar'; }), 'el fondo de arreglos del hogar existe');
 })();
 
+group('Cómo queda el mes: holgado, ajustado o no alcanza');
+(function () {
+  function conIngreso(total) {
+    var st = S.emptyState();
+    st.transactions = [{ id: 'x', date: '2026-12-04', amount: total, subId: '1.1', account: 'macu_checking' }];
+    return E.cashflow(st, '2026-12');
+  }
+
+  /* Con poco dinero no alcanza ni portándose bien. */
+  var pobre = conIngreso(300);
+  ok(pobre.verdict.code === 'over', 'con muy poco ingreso el veredicto es que no alcanza', { got: pobre.verdict.text });
+  ok(pobre.shortfall > 0, 'y dice cuánto falta de verdad, no el peor caso', { got: pobre.shortfall });
+  ok(pobre.verdict.text.indexOf('faltan') === 0, 'la etiqueta lleva el monto', { got: pobre.verdict.text });
+
+  /* Con mucho dinero cuadra aunque gastes el máximo de todo. */
+  var rico = conIngreso(30000);
+  ok(rico.verdict.code === 'ok', 'con ingreso de sobra el mes queda holgado', { got: rico.verdict.text });
+  ok(rico.shortfall === 0, 'y no falta nada', { got: rico.shortfall });
+  ok(rico.squares === true, 'eso es justo lo que decía el viejo "cuadra"');
+
+  /* En medio: aguanta solo si te quedas en la parte baja de los topes. Ese era
+     el caso que el rojo "no cuadra" confundía con el anterior. */
+  var cf = null;
+  for (var p = 300; p <= 20000; p += 10) {
+    var c = conIngreso(p);
+    if (c.verdict.code === 'warn') { cf = c; break; }
+  }
+  ok(cf !== null, 'existe el punto medio: el mes ajustado');
+  ok(cf.squares === false, 'el viejo cuadre lo daba por reprobado igual que al que no alcanza');
+  ok(cf.shortfall === 0, 'pero no le falta nada si se cuida', { got: cf.shortfall });
+  ok(cf.gap > 0, 'y aun así avisa cuánto sería gastando el máximo', { got: cf.gap });
+  ok(cf.verdict.text === 'ajustado', 'y se llama ajustado, no "no cuadra"', { got: cf.verdict.text });
+
+  /* La tabla mes a mes arrastra el veredicto, no solo un sí/no. */
+  var st = S.emptyState();
+  st.transactions = [{ id: 'y', date: '2026-12-04', amount: 300, subId: '1.1', account: 'macu_checking' }];
+  var fila = E.amortize(st, '2026-12', {}).schedule[0];
+  ok(fila.verdict && fila.verdict.code === 'over', 'cada fila de la proyección trae su veredicto');
+})();
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));

@@ -156,7 +156,11 @@
     var rows = am.schedule.map(function (r, i) {
       return '<tr class="' + (r.month === mKey ? 'now' : '') + '">' +
         '<td class="b">' + esc(r.label) + '</td>' +
-        '<td class="num">' + M(r.pool) + (r.squares ? '' : ' <span class="badge b-over">no cuadra</span>') + '</td>' +
+        '<td class="num">' + M(r.pool) +
+          (r.verdict && r.verdict.code !== 'ok'
+            ? ' <span class="badge ' + (r.verdict.code === 'over' ? 'b-over' : 'b-warn') + '" title="' +
+              attr(r.verdict.detail) + '">' + esc(r.verdict.text) + '</span>'
+            : '') + '</td>' +
         SERIES.map(function (s) {
           var b = r.balances[s.id];
           var p = r.lines[s.id] ? r.lines[s.id].payment : 0;
@@ -247,8 +251,19 @@
       '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<p class="sm mut" style="margin-top:.6rem">Interés total del plan: <b>' + M(am.totalInterest) + '</b> · ' +
       'Ahorro acumulado al final: <b class="pos">' + M(am.schedule[am.schedule.length - 1].savings) + '</b>' +
-      (am.unknownDebts.length ? ' · <span class="neg">' + am.unknownDebts.length + ' deuda(s) fuera de la proyección por falta de saldo; su mínimo de ' +
-        M(am.schedule[0].minReserved) + '/mes sí está reservado.</span>' : '') + '</p></div>';
+      (am.unknownDebts.length
+        ? ' · <span class="neg">' + am.unknownDebts.length + ' deuda(s) fuera de la proyección porque no has capturado su saldo' +
+          (am.schedule[0].minReserved > 0
+            ? '; su mínimo de ' + M(am.schedule[0].minReserved) + '/mes sí está apartado.'
+            : ', y tampoco sabemos su pago mínimo, así que no hay nada apartado para ellas.') + '</span>'
+        : '') + '</p>' +
+      /* La columna Presupuesto confundía: el número es lo que va a deudas, pero
+         la etiqueta de al lado habla del mes entero. Hay que decirlo. */
+      '<p class="sm mut" style="margin-top:.5rem">La columna <b>Presupuesto</b> es lo que ese mes se va a deudas: ' +
+      'los mínimos más lo que sobre. La etiqueta de al lado es cómo queda el mes completo — ' +
+      '<span class="badge b-warn">ajustado</span> es que cuadra si te quedas cerca del mínimo de tus topes, y ' +
+      '<span class="badge b-over">faltan $X</span> es que no alcanza ni gastando el mínimo. ' +
+      'Pasa el cursor por encima para ver las cuentas.</p></div>';
   }
 
   /* ===================== PESTAÑA PLAN Y RECORTES ===================== */

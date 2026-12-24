@@ -251,3 +251,24 @@ fondos pasa de $160 a $185 al mes.
 y *diezmo* a 13.1 con certeza; la iglesia a 13.1 con 0.8 (porque el mismo
 cargo puede ser ofrenda); *fast offering* a 13.2; donaciones a 13.3 con 0.7; y
 plomería, electrodomésticos, HVAC y calentador de agua a 2.9 con 0.85.
+
+**101. "No cuadra" en rojo los 37 meses, y sin decir qué significa.** La
+etiqueta salía cuando el ingreso proyectado no cubría el **máximo** de todos
+los topes a la vez — gastar el tope de la renta *y* el del teléfono *y* el de
+comida rápida *y* el de todo lo demás, el mismo mes. Eso casi nunca pasa, así
+que la etiqueta salía siempre y dejó de significar nada. Encima estaba pegada
+a la columna **Presupuesto**, que es otra cosa (lo que va a deudas), así que
+se leía como "este número está mal".
+
+Ahora son tres situaciones, no dos:
+
+- **holgado** (sin etiqueta): cuadra aunque gastes el máximo de todo.
+- **ajustado** (ámbar): cuadra si te quedas cerca del mínimo de tus topes.
+  Antes esto se marcaba en rojo igual que el caso de abajo.
+- **faltan $X** (rojo): no alcanza ni gastando el mínimo. Ese es el único caso
+  en el que de verdad hay que recortar, y ahora dice cuánto.
+
+El tooltip de cada mes trae las cuentas completas, y debajo de la tabla hay
+una leyenda que explica la columna. El aviso de la pestaña Hoy se partió
+igual: alarma roja solo cuando no alcanza ni portándose bien, y aviso ámbar
+("mes ajustado: cuida los topes") en el caso de en medio.

@@ -417,7 +417,23 @@
     };
     var realLeft = r2(inc.realTotal - realOut.operating - realOut.debt - realOut.saving);
 
+    /* "No cuadra" en rojo todos los meses no dice nada: una cosa es que el mes
+       se caiga aunque te portes bien, y otra muy distinta que solo aguante si
+       te quedas en la parte baja de tus topes. Son tres situaciones, no dos. */
     var squares = leftMin >= 0;
+    var verdict;
+    if (leftMin >= 0) {
+      verdict = { code: 'ok', text: 'holgado',
+        detail: 'Cuadra aunque gastes el máximo de todos tus topes, y sobran ' + money(leftMin) + ' para abonar de más.' };
+    } else if (leftMax >= 0) {
+      verdict = { code: 'warn', text: 'ajustado',
+        detail: 'Cuadra solo si te quedas cerca del mínimo de tus topes. Sobra ' + money(leftMax) +
+                ' en el mejor caso, y gastando el máximo te faltarían ' + money(-leftMin) + '.' };
+    } else {
+      verdict = { code: 'over', text: 'faltan ' + money(-leftMax),
+        detail: 'Ni gastando el mínimo de todos tus topes alcanza: faltan ' + money(-leftMax) +
+                '. Hay que recortar un tope, pagar menos de mínimos o entra más dinero.' };
+    }
     return {
       month: mKey,
       income: inc,
@@ -425,7 +441,9 @@
       headroomWorst: leftMin,     // lo que queda para abono extra si gastas el máximo
       headroomBest: leftMax,      // si gastas el mínimo
       squares: squares,
+      verdict: verdict,
       gap: squares ? 0 : Math.abs(leftMin),
+      shortfall: leftMax < 0 ? r2(-leftMax) : 0,   /* lo que falta de verdad */
       real: realOut,
       realUnassigned: realLeft,
       debtBudget: r2(mins + Math.max(0, leftMin))
@@ -484,7 +502,8 @@
     months.forEach(function (mKey) {
       var cf = cashforMonth(mKey);
       var pool = r2(cf.pool + extraFlat + (Number(lumps[mKey]) || 0));
-      var row = { month: mKey, label: monthLabel(mKey), pool: pool, interest: 0, paid: 0, lines: {}, toSavings: 0, squares: cf.squares, gap: cf.gap };
+      var row = { month: mKey, label: monthLabel(mKey), pool: pool, interest: 0, paid: 0, lines: {}, toSavings: 0,
+                  squares: cf.squares, gap: cf.gap, verdict: cf.verdict };
 
       /* Compras nuevas en tarjeta (escenario "si sigo usando la tarjeta") */
       if (cardSpendPerMonth > 0) {
@@ -591,7 +610,7 @@
     function cashforMonth(mKey) {
       var cf = cashflow(state, mKey);
       var head = basis === 'best' ? cf.headroomBest : cf.headroomWorst;
-      return { pool: r2(cf.plan.debtMin + Math.max(0, head)), squares: cf.squares, gap: cf.gap };
+      return { pool: r2(cf.plan.debtMin + Math.max(0, head)), squares: cf.squares, gap: cf.gap, verdict: cf.verdict };
     }
   }
 
@@ -1007,10 +1026,16 @@
               monthLabel(CFG.PLAN.startMonth) + '.' });
     }
 
-    if (!esHistorico && !cf.squares) {
-      out.push({ level: 'danger', title: 'Tu plan no cuadra este mes',
-        text: 'Con el ingreso proyectado de ' + money(cf.income.projected) + ' y tus topes máximos, faltan ' +
-              money(cf.gap) + '. Tienes que recortar ese monto o el mes se cubre con tarjeta.' });
+    /* Solo es alarma cuando no alcanza ni portándote bien. Que el peor caso
+       de gasto no quepa es normal: para eso están los topes. */
+    if (!esHistorico && cf.verdict.code === 'over') {
+      out.push({ level: 'danger', title: 'Este mes no alcanza',
+        text: 'Con el ingreso proyectado de ' + money(cf.income.projected) + ', ni gastando el mínimo de todos tus ' +
+              'topes alcanza: faltan ' + money(cf.shortfall) + '. Hay que recortar un tope o el mes se cubre con tarjeta.' });
+    } else if (!esHistorico && cf.verdict.code === 'warn') {
+      out.push({ level: 'warn', title: 'Mes ajustado: cuida los topes',
+        text: 'Cuadra si te quedas cerca del mínimo de tus topes. Si gastas el máximo de todos, te faltarían ' +
+              money(cf.gap) + '.' });
     }
     CFG.DEBTS.forEach(function (d) {
       var act = cards[d.id];

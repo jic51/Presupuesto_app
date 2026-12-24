@@ -1,7 +1,7 @@
 /* Service worker: deja la app disponible sin internet.
    Sube CACHE cuando cambie cualquier archivo. Los datos del usuario NO pasan
    por aquí: viven en localStorage y nunca salen del dispositivo. */
-var CACHE = 'finanzas-pro-v3.18.0';
+var CACHE = 'finanzas-pro-v3.19.0';
 var FILES = [
   './', './index.html', './manifest.webmanifest', './assets/icon.svg',
   './assets/css/app.css',
