@@ -108,7 +108,7 @@ group('Cuadre del mes: si no cierra, el motor lo dice');
   var cf = E.cashflow(s, '2027-01');
   ok(typeof cf.squares === 'boolean', 'devuelve veredicto de cuadre');
   near(cf.plan.debtMin, 340.82 + 226 + 312.33 + 173 + 370.51, 0.01, 'mínimos de deuda = 1,422.66 (incluye Apple Card y el loan conjunto)');
-  near(cf.plan.funds, 160, 0.01, 'aporte a fondos de reserva = 160/mes');
+  near(cf.plan.funds, 185, 0.01, 'aporte a fondos de reserva = 185/mes');
   ok(cf.headroomWorst < cf.headroomBest, 'el margen con gasto máximo es menor que con gasto mínimo');
   if (!cf.squares) ok(cf.gap > 0, 'cuando no cuadra reporta el faltante exacto: ' + E.money(cf.gap));
 })();
@@ -491,6 +491,55 @@ group('Cuentas de la casa: renombrar, ocultar, agregar');
   ok(E.cashPosition(oculto, CFG.PLAN.startMonth).total === E.r2(c1 - 2416.73),
      'ocultar una cuenta sí la saca del efectivo disponible: ya no la miras', 
      { antes: c1, despues: E.cashPosition(oculto, CFG.PLAN.startMonth).total });
+})();
+
+group('Diezmo, estados del ingreso y arreglos del hogar');
+(function () {
+  var st = S.emptyState();
+  st.transactions = [
+    { id: 'i1', date: '2026-12-05', amount: 2000, subId: '1.1', account: 'macu_checking' },
+    { id: 'i2', date: '2026-12-09', amount: 500,  subId: '1.5', account: 'macu_checking' },
+    { id: 'i3', date: '2026-12-10', amount: 300,  subId: '1.4', account: 'macu_checking' },
+    { id: 'i4', date: '2026-12-11', amount: 9000, subId: '1.9', account: 'macu_checking' },
+    { id: 'i5', date: '2026-12-12', amount: 120,  subId: '1.7', account: 'macu_checking' }
+  ];
+
+  /* Un préstamo no es ganancia y un depósito que no sabes qué es tampoco:
+     ninguno de los dos puede inflar el diezmo. */
+  near(E.ingresoLimpio(st, '2026-12'), 2800, 0.01, 'el ingreso limpio deja fuera el préstamo y lo no identificado');
+
+  var pl = E.effectivePlan(st, '2026-12', '13.1');
+  near(pl.max, 280, 0.01, 'el tope del diezmo es el 10% de lo que entró, no un número fijo');
+  ok(pl.source === '10% de lo que entró', 'y lo dice de dónde salió', { got: pl.source });
+
+  function estadoDe(cat, item) {
+    var c = E.rollup(st, '2026-12').cats.filter(function (x) { return x.id === cat; })[0];
+    return c.items.filter(function (i) { return i.id === item; })[0].status.text;
+  }
+
+  /* "Ingreso extra" servía para todo y por eso no decía nada. */
+  ok(estadoDe('1', '1.1') === 'Cobrado', 'el cheque de nómina es cobrado, no "ingreso extra"', { got: estadoDe('1', '1.1') });
+  ok(         estadoDe('1', '1.5') === 'Ganado aparte', 'lo que vendiste aparte sí es ganado aparte', { got:          estadoDe('1', '1.5') });
+  ok(            estadoDe('1', '1.4') === 'Te lo devolvieron o te lo mandaron', 'que te devuelvan lo tuyo no es ganancia', { got:             estadoDe('1', '1.4') });
+  ok(              estadoDe('1', '1.9') === 'Deuda nueva, no ganancia', 'un préstamo se marca como deuda nueva', { got:               estadoDe('1', '1.9') });
+  ok(  estadoDe('1', '1.7') === 'Falta averiguar qué es', 'el depósito sin identificar pide que lo averigües', { got:   estadoDe('1', '1.7') });
+
+  ok(estadoDe('13', '13.1') === 'Falta $280.00', 'sin pagar diezmo dice cuánto falta', { got: estadoDe('13', '13.1') });
+  st.transactions.push({ id: 'd1', date: '2026-12-20', amount: 200, subId: '13.1', account: 'macu_checking' });
+  ok(estadoDe('13', '13.1') === 'Falta $80.00', 'pagando una parte dice lo que queda', { got: estadoDe('13', '13.1') });
+  st.transactions.push({ id: 'd2', date: '2026-12-28', amount: 80, subId: '13.1', account: 'macu_checking' });
+  ok(estadoDe('13', '13.1') === 'Al día', 'completo dice al día', { got: estadoDe('13', '13.1') });
+
+  /* Si entra más dinero el diezmo sube solo: ese es el punto de que sea un %. */
+  st.transactions.push({ id: 'i6', date: '2026-12-29', amount: 1000, subId: '1.1', account: 'macu_checking' });
+  near(E.effectivePlan(st, '2026-12', '13.1').max, 380, 0.01, 'si entra más dinero el tope del diezmo sube solo');
+  ok(estadoDe('13', '13.1') === 'Falta $100.00', 'y vuelve a avisar que falta', { got: estadoDe('13', '13.1') });
+
+  /* Arreglar la lavadora no es un gasto fijo del hogar. */
+  var rep = CFG.itemsById['2.9'];
+  ok(rep.kind === 'fund', 'los arreglos del hogar salen de un fondo', { got: rep.kind });
+  ok(rep.fundId === 'f_hogar', 'y de su propio fondo, no del de imprevistos', { got: rep.fundId });
+  ok(CFG.FUNDS.some(function (f) { return f.id === 'f_hogar'; }), 'el fondo de arreglos del hogar existe');
 })();
 
 console.log('\n' + '═'.repeat(60));

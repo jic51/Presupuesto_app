@@ -213,3 +213,41 @@ cada semestre— salió otra tanda:
 | 93 | `OWNERS` decía "Yo" y "Mi esposa". En un hogar compartido los dos miran la misma pantalla: "yo" cambia de persona según quién abra la app. | Nombres propios: Jose, Antonella, Conjuntas (J&A). |
 | 94 | **Las cuentas vivían solo en el código.** Para renombrar una, ocultar la que no usan o agregar un banco nuevo había que editar `config.js` y publicar. | Tarjeta **Cuentas de la casa** en la pestaña Plan: renombrar, cambiar de dueño, ocultar y agregar. Se guarda en el estado, así que viaja a la nube y al respaldo, y se une por id entre los dos (si él renombra una y ella oculta otra, quedan las dos cosas). |
 | 95 | Faltaba la Apple Card de Antonella. | Agregada como cuenta y como deuda (falta su saldo y su APR), con su sub-ítem de pago 10.9. |
+
+## Ronda 11 — 24-dic-2026
+
+**96. "Ingreso extra" servía para todo y por eso no decía nada.** La columna
+Estado marcaba igual el cheque de nómina, el Zelle que te devuelven, la venta
+de DoorDash y el préstamo del banco. Tres de esos cuatro no son dinero ganado.
+Ahora cada renta de ingreso trae su propio texto en el catálogo: *Cobrado*,
+*Ganado aparte*, *Te lo devolvieron o te lo mandaron*, *Deuda nueva, no
+ganancia*, *Falta averiguar qué es*, *Ojo: puede estar contado dos veces*. La
+columna dejó de llamarse **Estado** y se llama **Cómo va**, porque lo que ahí
+aparece no son estados sino comentarios de distinta naturaleza.
+
+**97. Editar un tope en "Plan, fondos y recortes" te devolvía al principio.**
+El repintado guardaba el scroll de la página y el del cajón de movimientos,
+pero no el de las otras seis tablas con scroll propio (topes, cuentas, fondos,
+recortes, gasolina). Ahora se guardan todos, en orden, y se devuelven igual.
+Verificado: página en 1600 px y tabla en 420 px, antes y después de guardar un
+tope; el valor queda escrito.
+
+**98. Faltaba el diezmo, y no se puede poner en un número fijo.** Nueva
+categoría **13. DIEZMOS Y OFRENDAS**. El tope del diezmo no es una cantidad:
+es el **10% de lo que entró**, y se recalcula solo cuando entra más dinero.
+Para eso el catálogo acepta `pctIncome` y el motor calcula el *ingreso limpio*
+del mes — lo que de verdad se ganó, sin préstamos, sin depósitos por
+identificar y sin lo que solo te devolvieron. El estado dice *Falta $80.00* o
+*Al día*, no "excedido", porque lo que importa es si ya está pagado todo lo que
+corresponde.
+
+**99. Arreglar la lavadora no es un gasto fijo del hogar.** Nueva renta **2.9
+Arreglos y reparaciones del hogar**, que sale del nuevo fondo `f_hogar`
+($25/mes). Antes esto caía en "2.7 Otro pago fijo del hogar" y ensuciaba el
+promedio de gastos fijos con algo que aparece sin avisar. El aporte total a
+fondos pasa de $160 a $185 al mes.
+
+**100. El importador no conocía ninguna de las dos.** Reglas nuevas: *tithing*
+y *diezmo* a 13.1 con certeza; la iglesia a 13.1 con 0.8 (porque el mismo
+cargo puede ser ofrenda); *fast offering* a 13.2; donaciones a 13.3 con 0.7; y
+plomería, electrodomésticos, HVAC y calentador de agua a 2.9 con 0.85.

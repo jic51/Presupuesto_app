@@ -90,6 +90,16 @@
      usuario, (3) el valor por defecto del catálogo. En ese orden.
      Las categorías semanales multiplican por las semanas reales del mes.
      ======================================================================== */
+  /* Lo que de verdad se ganó en el mes: sin préstamos, sin depósitos por
+     identificar y sin lo que solo te devolvieron. */
+  function ingresoLimpio(state, mKey) {
+    return r2(sum((state.transactions || []).filter(function (t) {
+      if (monthKey(t.date) !== mKey) return false;
+      var it = CFG.itemsById[t.subId];
+      return it && it.catId === '1' && !it.notIncome && !it.unknown && !it.noCuentaDiezmo;
+    }), function (t) { return Math.abs(Number(t.amount) || 0); }));
+  }
+
   function effectivePlan(state, mKey, itemId) {
     var it = CFG.itemsById[itemId];
     if (!it) return { min: 0, max: 0, weekly: null, source: 'desconocido' };
@@ -100,6 +110,13 @@
 
     if (perMonth[itemId]) return decorate(perMonth[itemId], 'mes');
     if (global[itemId]) return decorate(global[itemId], 'global');
+    /* Tope que es un porcentaje de lo que entró: el diezmo no se puede fijar
+       en un número, porque el ingreso cambia cada semana. */
+    if (it.pctIncome) {
+      var base = ingresoLimpio(state, mKey);
+      var v = r2(base * it.pctIncome / 100);
+      return { min: v, max: v, weekly: null, source: it.pctIncome + '% de lo que entró' };
+    }
     if (it.weeklyPlan) return decorate({ weeklyMin: it.weeklyPlan.min, weeklyMax: it.weeklyPlan.max }, 'catálogo');
     if (it.plan) return decorate({ min: it.plan.min, max: it.plan.max }, 'catálogo');
     return { min: 0, max: 0, weekly: null, source: 'sin tope' };
@@ -343,13 +360,29 @@
         if (real > 0) return { code: 'warn', text: 'Cobro parcial' };
         return { code: 'idle', text: 'Sin cobrar' };
       }
-      return real > 0 ? { code: 'ok', text: 'Ingreso extra' } : { code: 'idle', text: '—' };
+      /* "Ingreso extra" no servía para todo: que te devuelvan lo tuyo, que el
+         banco te preste y que vendas algo entran los tres por aquí y no
+         significan lo mismo. Cada renta dice en el catálogo cómo se llama. */
+      var e = it.estado;
+      if (e) {
+        var par = real > 0 ? e.si : e.no;
+        if (par) return { code: par[0], text: par[1] };
+      }
+      return real > 0 ? { code: 'ok', text: 'Entró' } : { code: 'idle', text: '—' };
     }
     if (catKind === 'debt' || catKind === 'saving') {
       return real > 0 ? { code: 'ok', text: 'Aplicado' } : { code: 'idle', text: 'Pendiente' };
     }
     if (it.kind === 'fund') {
       return real > 0 ? { code: 'fund', text: 'Cargado al fondo' } : { code: 'idle', text: 'Sin uso' };
+    }
+    /* Diezmo: el tope es el 10% de lo que entró, así que lo que importa no es
+       "te pasaste", es si ya está pagado todo lo que corresponde. */
+    if (it.pctIncome) {
+      if (plan.max <= 0) return real > 0 ? { code: 'ok', text: 'Pagado' } : { code: 'idle', text: 'Nada que pagar' };
+      if (real <= 0) return { code: 'warn', text: 'Falta ' + money(plan.max) };
+      if (real + 0.5 >= plan.max) return { code: 'ok', text: 'Al día' };
+      return { code: 'warn', text: 'Falta ' + money(plan.max - real) };
     }
     /* Gasto normal. Un pago fijo correcto NO es una alerta. */
     if (plan.max === 0) {
@@ -1088,7 +1121,7 @@
     debtPaymentsReal: debtPaymentsReal, debtBalanceAt: debtBalanceAt,
     apr: apr, minPay: minPay, isDebtActive: isDebtActive,
     fundMonthly: fundMonthly, fundsTotalMonthly: fundsTotalMonthly, fundsState: fundsState,
-    rollup: rollup, cashflow: cashflow, amortize: amortize, whatIf: whatIf,
+    rollup: rollup, ingresoLimpio: ingresoLimpio, cashflow: cashflow, amortize: amortize, whatIf: whatIf,
     trailing: trailing, cutPlan: cutPlan, merchantReport: merchantReport, fuelReport: fuelReport,
     householdDebt: householdDebt, cashPosition: cashPosition, ownerSplit: ownerSplit,
     accounts: accounts, accountInfo: accountInfo, accountGroups: accountGroups,

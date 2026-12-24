@@ -257,7 +257,7 @@
       '<span class="mut sm">' + ro.weeks + ' semanas · toca un monto real para ver los comercios</span></h2>' +
       '<div class="tscroll stickhead"><table><thead><tr>' +
       '<th>Categoría / sub-ítem</th><th>Detalle</th><th class="num">Mín. plan</th><th class="num">Máx. plan</th>' +
-      '<th class="num">Real</th><th class="num">Diferencia</th><th>Estado</th>' +
+      '<th class="num">Real</th><th class="num">Diferencia</th><th>Cómo va</th>' +
       '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div></div>';
   }
 

@@ -109,6 +109,8 @@
       hint: 'Cumpleaños, Navidad, bautizos' },
     { id: 'f_imprev',   name: 'Imprevistos / emergencia', monthly: 40,  annualTarget: 480,
       hint: 'Lo que siempre aparece y no tiene nombre' },
+    { id: 'f_hogar',    name: 'Arreglos del hogar',       monthly: 25,  annualTarget: 300,
+      hint: 'Lavadora, plomería, lo que se rompa en casa' },
     /* Pon aquí lo que de verdad te cuesta el semestre: la app no lo inventa.
        Arranca en 0 para que tú lo captures con tu recibo en la mano. */
     { id: 'f_univ',     name: 'Colegiatura del semestre', monthly: 0,   annualTarget: 0,
@@ -125,17 +127,27 @@
      -------------------------------------------------------------------------- */
   var CATALOG = [
     { id: '1', title: 'INGRESOS', kind: 'income', items: [
-      { id: '1.1', name: 'Mi cheque de nómina', hint: 'Semanal o quincenal, monto variable. Hoy OX Glass; antes Merit Medical', kind: 'income', variable: true, owner: 'yo' },
-      { id: '1.2', name: 'Reembolso de impuestos IRS', hint: 'Anual, febrero (2026: $5,820)', kind: 'income', lump: true },
-      { id: '1.3', name: 'Reembolso de impuestos Utah', hint: 'Anual, febrero (2026: $2,022)', kind: 'income', lump: true },
-      { id: '1.4', name: 'Zelle / Venmo / Cash App recibido', hint: 'Dinero que te mandan o te devuelven', kind: 'income' },
-      { id: '1.5', name: 'Ventas / proyectos / ingreso extra', hint: 'DoorDash, Uber, trabajos aparte', kind: 'income' },
-      { id: '1.6', name: 'Cheque de nómina de mi esposa', hint: 'Para ver el ingreso de la casa completo, no solo el tuyo', kind: 'income', variable: true, owner: 'esposa' },
+      { id: '1.1', name: 'Mi cheque de nómina', hint: 'Semanal o quincenal, monto variable. Hoy OX Glass; antes Merit Medical', kind: 'income', variable: true, owner: 'yo',
+        estado: { si: ['ok', 'Cobrado'], no: ['idle', 'Sin cobrar'] } },
+      { id: '1.2', name: 'Reembolso de impuestos IRS', hint: 'Anual, febrero (2026: $5,820)', kind: 'income', lump: true,
+        estado: { si: ['ok', 'Reembolso recibido'], no: ['idle', '—'] } },
+      { id: '1.3', name: 'Reembolso de impuestos Utah', hint: 'Anual, febrero (2026: $2,022)', kind: 'income', lump: true,
+        estado: { si: ['ok', 'Reembolso recibido'], no: ['idle', '—'] } },
+      /* Que te devuelvan lo tuyo NO es ganar dinero: el mes no cerró mejor. */
+      { id: '1.4', name: 'Zelle / Venmo / Cash App recibido', hint: 'Dinero que te mandan o te devuelven', kind: 'income',
+        estado: { si: ['warn', 'Te lo devolvieron o te lo mandaron'], no: ['idle', '—'] } },
+      { id: '1.5', name: 'Ventas / proyectos / ingreso extra', hint: 'DoorDash, Uber, trabajos aparte', kind: 'income',
+        estado: { si: ['ok', 'Ganado aparte'], no: ['idle', '—'] } },
+      { id: '1.6', name: 'Cheque de nómina de mi esposa', hint: 'Para ver el ingreso de la casa completo, no solo el tuyo', kind: 'income', variable: true, owner: 'esposa',
+        estado: { si: ['ok', 'Cobrado'], no: ['idle', 'Sin cobrar'] } },
       /* Lo que entra y NO es ingreso. Meterlo en "ventas" infla tu ingreso y
          hace creer que el mes cerró mejor de lo que cerró. */
-      { id: '1.7', name: 'Depósito sin identificar', hint: 'Entró dinero y no sabes de qué: queda aquí hasta que lo averigües', kind: 'income', unknown: true },
-      { id: '1.8', name: 'Efectivo depositado', hint: 'Efectivo que metiste al banco: normalmente ya lo contaste antes', kind: 'income' },
-      { id: '1.9', name: 'Préstamo recibido (no es ingreso)', hint: 'El banco te presta: es deuda nueva, no dinero ganado', kind: 'income', notIncome: true }
+      { id: '1.7', name: 'Depósito sin identificar', hint: 'Entró dinero y no sabes de qué: queda aquí hasta que lo averigües', kind: 'income', unknown: true,
+        estado: { si: ['warn', 'Falta averiguar qué es'], no: ['idle', '—'] } },
+      { id: '1.8', name: 'Efectivo depositado', hint: 'Efectivo que metiste al banco: normalmente ya lo contaste antes', kind: 'income',
+        estado: { si: ['warn', 'Ojo: puede estar contado dos veces'], no: ['idle', '—'] } },
+      { id: '1.9', name: 'Préstamo recibido (no es ingreso)', hint: 'El banco te presta: es deuda nueva, no dinero ganado', kind: 'income', notIncome: true,
+        estado: { si: ['over', 'Deuda nueva, no ganancia'], no: ['idle', '—'] } }
     ]},
 
     { id: '2', title: 'VIVIENDA Y SERVICIOS', kind: 'fixed', items: [
@@ -148,7 +160,10 @@
       { id: '2.7', name: 'Otro pago fijo del hogar', hint: 'Lo que se agregue después', kind: 'fixed', plan: { min: 0, max: 0 } },
       /* El seguro del apartamento suele venir en el mismo cargo que el del auto.
          Separarlos es lo que deja comparar cotizaciones de cada uno. */
-      { id: '2.8', name: 'Seguro del apartamento (renters)', hint: 'Muchas veces se cobra junto con el del auto: si viene en un solo cargo, pártelo', kind: 'fixed', plan: { min: 0, max: 25 } }
+      { id: '2.8', name: 'Seguro del apartamento (renters)', hint: 'Muchas veces se cobra junto con el del auto: si viene en un solo cargo, pártelo', kind: 'fixed', plan: { min: 0, max: 25 } },
+      /* La lavadora que se rompe un lunes no es un gasto fijo: es de los que
+         aparecen sin avisar. Por eso sale de un fondo y no del mes. */
+      { id: '2.9', name: 'Arreglos y reparaciones del hogar', hint: 'Lavadora, plomería, lo que se rompa en casa — sale del fondo', kind: 'fund', fundId: 'f_hogar' }
     ]},
 
     { id: '3', title: 'SUPERMERCADO (control semanal)', kind: 'weekly', items: [
@@ -233,6 +248,15 @@
       { id: '12.1', name: 'Colegiatura / materias del semestre', hint: 'Llega 2–3 veces al año — sale del fondo', kind: 'fund', fundId: 'f_univ' },
       { id: '12.2', name: 'Libros y materiales', hint: 'Librería universitaria, textos, software de clase', kind: 'variable', plan: { min: 0, max: 60 } },
       { id: '12.3', name: 'Cuotas, laboratorio y trámites', hint: 'Inscripción, laboratorio, constancias', kind: 'variable', plan: { min: 0, max: 40 } }
+    ]},
+
+    /* El diezmo no se puede poner en un número fijo: se paga de cada dinero
+       que entra, y el ingreso de esta casa cambia cada semana. Por eso su tope
+       es un porcentaje de lo que entró, y se recalcula solo. */
+    { id: '13', title: 'DIEZMOS Y OFRENDAS', kind: 'variable', items: [
+      { id: '13.1', name: 'Diezmo', hint: 'El 10% de lo que entró. Se paga semanal o cada 15, como caiga el cheque', kind: 'variable', pctIncome: 10 },
+      { id: '13.2', name: 'Ofrenda de ayuno', hint: 'Mensual, el monto lo deciden ustedes', kind: 'variable', plan: { min: 0, max: 40 } },
+      { id: '13.3', name: 'Otras donaciones', hint: 'Misional, caridad, lo que se dé aparte', kind: 'variable', plan: { min: 0, max: 50 } }
     ]}
   ];
 

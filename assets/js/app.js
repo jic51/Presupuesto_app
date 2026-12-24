@@ -64,8 +64,11 @@
      día 3 te mandaba al principio del mes y había que buscarlo otra vez. */
   function render(opts) {
     var keepY = (opts && opts.top) ? 0 : window.scrollY;
-    var el = document.getElementById('txScroll');
-    var keepList = el ? el.scrollTop : 0;
+    /* No solo el cajón de movimientos: las tablas de topes, de cuentas y de
+       fondos también tienen su propio scroll. Editar un tope en "Plan, fondos
+       y recortes" devolvía la lista al principio y había que buscar otra vez
+       dónde ibas. Se guardan todos, en orden, y se devuelven igual. */
+    var cajones = [].map.call(document.querySelectorAll('.tscroll'), function (c) { return c.scrollTop; });
     recompute();
     fillMonths();
     document.getElementById('monthSel').value = active;
@@ -105,8 +108,9 @@
 
     /* Y de vuelta al punto donde estabas. El cajón de movimientos primero,
        porque es el que se nota: ahí estabas leyendo. */
-    var nuevo = document.getElementById('txScroll');
-    if (nuevo && keepList) nuevo.scrollTop = keepList;
+    [].forEach.call(document.querySelectorAll('.tscroll'), function (c, i) {
+      if (cajones[i]) c.scrollTop = cajones[i];
+    });
     if (window.scrollY !== keepY) window.scrollTo(0, keepY);
   }
 

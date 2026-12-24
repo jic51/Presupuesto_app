@@ -165,6 +165,23 @@
     R(/\b(univstore|university\s*store|bookstore|byui|byu-i|byu\s*idaho|campus\s*store)s?\b/i, '12.2', 0.75,
       'universidad: ¿colegiatura, libros o cuotas? Mira el monto'),
 
+    /* ---- 13 DIEZMOS Y OFRENDAS ----
+       En el estado de cuenta casi siempre aparece como la iglesia, no como
+       "diezmo". La ofrenda de ayuno suele ir en el mismo cargo: si el monto es
+       redondo y chico, probablemente sea ofrenda, por eso no va a ciegas. */
+    R(/\b(tithing|diezmo)s?\b/i, '13.1', 1, 'diezmo'),
+    R(/\b(church\s*of\s*jesus\s*christ|lds\s*church|ldsphilanthropies|deseret\s*(donation|trust))\b/i, '13.1', 0.8,
+      '¿diezmo u ofrenda? Revisa el monto'),
+    R(/\b(fast\s*offering|ofrenda\s*de\s*ayuno)s?\b/i, '13.2', 1, 'ofrenda de ayuno'),
+    R(/\b(donation|donacion|donación|caridad|charity|united\s*way|red\s*cross)s?\b/i, '13.3', 0.7,
+      'donación: confirma a quién'),
+
+    /* ---- 2.9 ARREGLOS DEL HOGAR ----
+       Reparar la lavadora un lunes no es un gasto fijo del hogar: aparece sin
+       avisar, por eso sale del fondo y no del mes. */
+    R(/\b(appliance\s*repair|repair\s*service|plumb(er|ing)|handyman|hvac|furnace\s*repair|water\s*heater|pest\s*control)\b/i, '2.9', 0.85,
+      'arreglo del hogar: sale del fondo'),
+
     /* ---- 8 HOGAR, ROPA Y PERSONAL ---- */
     R(/\b(credit\s*first|cfna)\b/i, '10.6', 1, 'pago a Credit First'),
     R(/\bhome\s*banking\s*transfer\s*to\s*loan\s*0?2\b/i, '10.2'),
