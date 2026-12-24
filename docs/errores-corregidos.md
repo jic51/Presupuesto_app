@@ -272,3 +272,21 @@ El tooltip de cada mes trae las cuentas completas, y debajo de la tabla hay
 una leyenda que explica la columna. El aviso de la pestaña Hoy se partió
 igual: alarma roja solo cuando no alcanza ni portándose bien, y aviso ámbar
 ("mes ajustado: cuida los topes") en el caso de en medio.
+
+**102. Las etiquetas rápidas no hacían lo mismo que el menú.** Elegir
+"Gasolina" en el menú de categorías abría la caja de **galones** y **precio
+por galón**; elegirla tocando la etiqueta de abajo, no. La causa: escribir el
+`.value` de un `<select>` desde el código **no dispara su evento `change`**, y
+de ese evento cuelga todo lo que depende de la categoría. El menú lo dispara
+porque lo toca una persona; la etiqueta lo escribía a mano.
+
+Arreglado con un solo camino, `elegirCategoria()`, que escribe el valor *y*
+dispara el evento. Lo usan la etiqueta y el editar de un movimiento, así que
+lo que se cuelgue mañana del cambio de categoría funciona por los dos lados
+sin tocar nada más.
+
+El error no estaba en más sitios: la única etiqueta que llena el formulario es
+esa (las de días de pago son decorativas). Pero para que no vuelva, hay dos
+guardianes: `tests/ui.test.js` falla si alguien escribe el valor del select
+por su cuenta, y `tests/manual/etiquetas.js` lo comprueba en un navegador de
+verdad, incluido guardar por etiqueta y volver a editar.

@@ -21,3 +21,19 @@ ella llega a la pantalla de él, y que lo que él borra desaparece del lado de
 ella. También mide cuánto tarda.
 
 Última medición: **1.6 s** de la captura de uno a la pantalla del otro.
+
+## etiquetas.js — el menú y las etiquetas hacen lo mismo
+
+Comprueba que elegir una categoría con una etiqueta rápida abre los mismos
+campos que elegirla en el menú (hoy: galones y precio por galón), que al
+cambiar a otra categoría se cierran, que lo capturado por etiqueta se guarda
+con sus galones, y que al editar ese movimiento la caja vuelve a aparecer con
+sus datos.
+
+```
+python3 -m http.server 8099
+node tests/manual/etiquetas.js
+```
+
+El guardián en CI es `tests/ui.test.js`: vigila que nadie vuelva a escribir el
+valor del select por su cuenta, que es lo que causó el error.

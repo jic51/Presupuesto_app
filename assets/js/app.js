@@ -209,6 +209,19 @@
     };
   }
   /* Los campos de galones solo aparecen cuando la categoría es gasolina. */
+  /* Elegir categoría con el menú y elegirla con una etiqueta tienen que hacer
+     exactamente lo mismo. Escribir el valor del <select> a mano NO dispara su
+     evento change, así que todo lo que cuelga de elegir categoría —hoy la caja
+     de galones y precio— se quedaba sin hacer: por el menú aparecía y por la
+     etiqueta no. Esto lo dispara como si lo hubieras elegido tú, y así lo que
+     se le cuelgue mañana también funciona por los dos caminos. */
+  function elegirCategoria(id) {
+    var sel = document.getElementById('fSub');
+    if (!sel) return;
+    sel.value = id;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
   function syncFuelBox() {
     var box = document.getElementById('fuelBox'), sel = document.getElementById('fSub');
     if (!box || !sel) return;
@@ -241,9 +254,11 @@
     editReturn = { y: window.scrollY, list: (document.getElementById('txScroll') || {}).scrollTop || 0 };
     if (tab !== 'tHoy') { tab = 'tHoy'; render({ top: true }); } else { render(); }
     var set = function (id, v) { var e = document.getElementById(id); if (e) e.value = v; };
-    set('fId', t.id); set('fDate', t.date); set('fSub', t.subId); set('fAmount', t.amount);
+    set('fId', t.id); set('fDate', t.date); set('fAmount', t.amount);
     set('fMerchant', t.merchant); set('fAccount', t.account); set('fNote', t.note);
-    set('fGal', t.gallons || ''); syncFuelBox(); calcPpg();
+    set('fGal', t.gallons || '');
+    elegirCategoria(t.subId);   /* abre la caja de galones si la categoría la pide */
+    calcPpg();
     var b = document.querySelector('#txForm button[type=submit]');
     if (b) b.textContent = 'Guardar cambios';
     /* preventScroll: enfocar el monto no debe arrastrar la pantalla. Y el
@@ -324,8 +339,9 @@
       return;
     }
     if (t.dataset.quick) {
-      var sel = document.getElementById('fSub');
-      if (sel) { sel.value = t.dataset.quick; document.getElementById('fMerchant').focus(); }
+      elegirCategoria(t.dataset.quick);
+      var com = document.getElementById('fMerchant');
+      if (com) com.focus({ preventScroll: true });
       return;
     }
     if (t.dataset.drill) { drill = t.dataset.drill; tab = 'tHoy'; render({ top: true }); return; }
