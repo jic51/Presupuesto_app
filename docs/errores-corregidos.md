@@ -290,3 +290,40 @@ esa (las de días de pago son decorativas). Pero para que no vuelva, hay dos
 guardianes: `tests/ui.test.js` falla si alguien escribe el valor del select
 por su cuenta, y `tests/manual/etiquetas.js` lo comprueba en un navegador de
 verdad, incluido guardar por etiqueta y volver a editar.
+
+## Ronda 12 — 26-dic-2026 · primera pasada de "que se entienda"
+
+**103. Tres frases distintas para el mismo hecho, en la misma pantalla.** La
+casilla de arriba gritaba *"FALTAN $257.12 para que el mes cuadre"*, el cuadre
+decía *"EL MES NO CUADRA"* y el aviso de abajo decía *"Mes ajustado: cuida los
+topes"*. Las tres hablaban del mismo mes. Quedó una sola fuente: el veredicto
+del motor manda en los tres sitios. Y en un mes **ajustado** la casilla ahora
+enseña el margen del **mejor** caso ($189.34, lo que te queda si te portas
+bien) en vez del peor en negativo, porque esa es la cifra con la que se puede
+hacer algo.
+
+**104. La pantalla llena de letra chica que nadie lee dos veces.** Cada
+renglón de la tabla del mes llevaba su pista debajo: **62 líneas** de texto
+permanente solo en esa tabla, más las de los fondos y los párrafos de "cómo
+funciona esto" al principio de cada tarjeta. Todo eso pasó detrás de un icono
+**i**: se pasa el cursor en la computadora, se toca en el teléfono. La burbuja
+vive pegada al `<body>` y no dentro de la tabla, porque dentro la cortaría el
+scroll; se coloca sola arriba o abajo según el espacio y nunca se sale por el
+lado en el teléfono.
+
+Lo que **no** se escondió: los avisos que dependen de tus datos (falta un
+saldo, el fondo quedó sobregirado, hay cargas de gasolina sin galones). Esos
+tienen que verse.
+
+**105. Los diálogos se cerraban con una palabra al fondo.** Ahora cada uno
+tiene su **✕** arriba a la derecha, como cualquier ventana. "Cerrar" en la
+nube desapareció; "Cancelar" se quedó solo donde cancelar significa algo
+distinto de cerrar (importar, capturar un saldo).
+
+**106. En el teléfono, editar te dejaba mirando el movimiento.** La corrección
+de la ronda 7 arregló que la pantalla saltara hasta arriba, pero se pasó al
+otro extremo: quedabas viendo el renglón y el formulario estaba muy por
+encima, fuera de vista. Ahora sube al formulario con el campo del monto
+visible bajo el encabezado, y al guardar vuelve exactamente al renglón que
+estabas leyendo. En la computadora no se mueve nada, porque ahí el formulario
+ya está al lado.

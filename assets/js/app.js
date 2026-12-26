@@ -57,6 +57,49 @@
     } else { state.__whatIf = null; }
   }
 
+  /* ---------------- burbuja de información ----------------
+     Una sola burbuja pegada al <body>. Dentro de la tabla la cortaría el
+     scroll, y ponerle una a cada icono serían setenta nodos de más. En la
+     computadora aparece al pasar el cursor; en el teléfono, al tocar. */
+  var burbuja = null, infoActivo = null;
+  function cajaInfo() {
+    if (!burbuja) {
+      burbuja = document.createElement('div');
+      burbuja.className = 'info-bubble';
+      burbuja.setAttribute('role', 'tooltip');
+      burbuja.hidden = true;
+      document.body.appendChild(burbuja);
+    }
+    return burbuja;
+  }
+  function mostrarInfo(btn) {
+    var txt = btn.getAttribute('data-info');
+    if (!txt) return;
+    var b = cajaInfo();
+    b.textContent = txt;
+    b.hidden = false;
+    if (infoActivo && infoActivo !== btn) infoActivo.classList.remove('on');
+    infoActivo = btn;
+    btn.classList.add('on');
+
+    /* Debajo del icono si cabe, encima si no; y siempre dentro de la pantalla,
+       que en el teléfono es lo que se sale por el lado. */
+    var r = btn.getBoundingClientRect();
+    var bb = b.getBoundingClientRect();
+    var margen = 8;
+    var x = Math.min(Math.max(margen, r.left + r.width / 2 - bb.width / 2),
+                     window.innerWidth - bb.width - margen);
+    var y = r.bottom + 6;
+    if (y + bb.height > window.innerHeight - margen) y = Math.max(margen, r.top - bb.height - 6);
+    b.style.left = Math.round(x) + 'px';
+    b.style.top = Math.round(y) + 'px';
+  }
+  function ocultarInfo() {
+    if (burbuja) burbuja.hidden = true;
+    if (infoActivo) infoActivo.classList.remove('on');
+    infoActivo = null;
+  }
+
   /* ---------------- render ---------------- */
   /* Repintar no debe moverte de sitio. Antes de rehacer el HTML se guarda dónde
      estabas (la página y el cajón de movimientos, que tiene su propio scroll) y
@@ -261,15 +304,23 @@
     calcPpg();
     var b = document.querySelector('#txForm button[type=submit]');
     if (b) b.textContent = 'Guardar cambios';
-    /* preventScroll: enfocar el monto no debe arrastrar la pantalla. Y el
-       formulario solo se acerca si de verdad quedó fuera de vista (en el
-       teléfono, donde va arriba de la lista); en el escritorio ya se ve. */
+    /* En el escritorio el formulario ya se ve al lado de la lista: ahí no hay
+       que mover nada. En el teléfono va muy por encima, así que quedarse
+       quieto te dejaba mirando el movimiento sin ver dónde corregirlo. Se
+       sube al formulario, completo y no de refilón, y al guardar se vuelve
+       exactamente al renglón que estabas leyendo. */
     document.getElementById('fAmount').focus({ preventScroll: true });
     var form = document.getElementById('txForm');
     if (form) {
       var r = form.getBoundingClientRect();
       var alto = window.innerHeight || document.documentElement.clientHeight;
-      if (r.bottom < 80 || r.top > alto - 80) form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      var fuera = r.bottom < 80 || r.top > alto - 80;
+      var cortado = r.top < 0 || r.bottom > alto;   /* se ve a medias */
+      if (fuera || cortado) {
+        var hdr = document.querySelector('header');
+        var tope = (hdr ? hdr.getBoundingClientRect().height : 0) + 8;
+        window.scrollTo({ top: Math.max(0, window.scrollY + r.top - tope), behavior: 'smooth' });
+      }
     }
   }
 
@@ -315,9 +366,25 @@
     }
   });
 
+  /* Hover solo donde hay cursor de verdad: en el teléfono el "hover" se queda
+     pegado después de tocar y la burbuja no se iría nunca. */
+  if (window.matchMedia && window.matchMedia('(hover: hover)').matches) {
+    document.addEventListener('mouseover', function (ev) {
+      var b = ev.target.closest && ev.target.closest('.info');
+      if (b) mostrarInfo(b);
+    });
+    document.addEventListener('mouseout', function (ev) {
+      var b = ev.target.closest && ev.target.closest('.info');
+      if (b && infoActivo === b) ocultarInfo();
+    });
+  }
+  window.addEventListener('scroll', ocultarInfo, true);
+  window.addEventListener('resize', ocultarInfo);
+
   document.addEventListener('click', function (ev) {
-    var t = ev.target.closest('[data-tab],[data-del],[data-edit],[data-quick],[data-drill],[data-goto],[data-debt],[data-quitar],[data-noing],button');
-    if (!t) return;
+    var t = ev.target.closest('[data-tab],[data-del],[data-edit],[data-quick],[data-drill],[data-goto],[data-debt],[data-quitar],[data-noing],[data-cerrar],button');
+    if (!t) { ocultarInfo(); return; }
+    if (infoActivo && infoActivo !== t) ocultarInfo();
 
     if (t.dataset.tab) { tab = t.dataset.tab; drill = null; render({ top: true }); return; }
 
@@ -336,6 +403,10 @@
     if (t.dataset.edit) {
       var tx = state.transactions.filter(function (x) { return x.id === t.dataset.edit; })[0];
       if (tx) loadIntoForm(tx);
+      return;
+    }
+    if (t.classList && t.classList.contains('info')) {
+      if (infoActivo === t) ocultarInfo(); else mostrarInfo(t);
       return;
     }
     if (t.dataset.quick) {
@@ -405,7 +476,12 @@
     if (t.id === 'btnWipe') { wipe(); return; }
     if (t.id === 'btnHelp') { document.getElementById('dlgHelp').showModal(); return; }
     if (t.id === 'btnSync' || t.id === 'syncBarIn') { openSync(); return; }
-    if (t.id === 'dlgSyncClose') { document.getElementById('dlgSync').close(); return; }
+    /* La ✕ de arriba cierra cualquier diálogo, como cualquier ventana. */
+    if (t.dataset.cerrar) {
+      var dcl = document.getElementById(t.dataset.cerrar);
+      if (dcl) dcl.close();
+      return;
+    }
     if (t.id === 'syncSave') {
       var cfgTxt = document.getElementById('syncCfg').value;
       try {
@@ -1277,6 +1353,7 @@
 
 
   document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') ocultarInfo();
     if (ev.target.matches('input,select,textarea')) return;
     if (ev.key === 'ArrowLeft') step(-1);
     if (ev.key === 'ArrowRight') step(1);

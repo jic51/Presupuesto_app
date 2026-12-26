@@ -76,15 +76,16 @@
 <div id="toast"></div>
 
 <dialog id="dlgSync">
+  <button type="button" class="dlg-x" data-cerrar="dlgSync" aria-label="Cerrar" title="Cerrar">✕</button>
   <div class="dh">Copia en la nube</div>
   <div class="db" id="dlgSyncBody"></div>
   <div class="df">
     <span class="sm mut" id="dlgSyncState" style="margin-right:auto"></span>
-    <button class="btn" id="dlgSyncClose">Cerrar</button>
   </div>
 </dialog>
 
 <dialog id="dlgImport" class="wide">
+  <button type="button" class="dlg-x" data-cerrar="dlgImport" aria-label="Cerrar" title="Cerrar">✕</button>
   <div class="dh" id="dlgImpTitle">Revisar lo que leí del estado de cuenta</div>
   <div class="db" id="dlgImpBody"></div>
   <div class="df">
@@ -95,15 +96,16 @@
 </dialog>
 
 <dialog id="dlgDebt">
+  <button type="button" class="dlg-x" data-cerrar="dlgDebt" aria-label="Cerrar" title="Cerrar">✕</button>
   <div class="dh" id="dlgDebtTitle">Deuda</div>
   <div class="db" id="dlgDebtBody"></div>
   <div class="df">
-    <button class="btn" onclick="document.getElementById('dlgDebt').close()">Cancelar</button>
     <button class="btn btn-pri" id="dlgDebtSave">Guardar saldo</button>
   </div>
 </dialog>
 
 <dialog id="dlgHelp">
+  <button type="button" class="dlg-x" data-cerrar="dlgHelp" aria-label="Cerrar" title="Cerrar">✕</button>
   <div class="dh">Cómo se usa, en 6 puntos</div>
   <div class="db">
     <ol style="padding-left:1.2rem;display:grid;gap:.6rem;font-size:.9rem">
@@ -119,7 +121,7 @@
     <p class="sm mut" style="margin-top:.8rem">Atajos: ← y → cambian de mes. Toca un monto real en la tabla del mes para ver los comercios de esa sub-categoría.</p>
   </div>
   <div class="df" style="flex-wrap:wrap;gap:.5rem">
-    <button class="btn btn-pri" onclick="document.getElementById('dlgHelp').close()">Entendido</button>
+    <button class="btn btn-pri" data-cerrar="dlgHelp">Entendido</button>
     <span class="sm mut" style="flex:1">Versión <b id="appVer">—</b></span>
     <button class="btn btn-sm" id="btnUpd">Buscar actualización</button>
   </div>

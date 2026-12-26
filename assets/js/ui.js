@@ -13,6 +13,15 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
   function attr(s) { return esc(s); }
+
+  /* Icono de información. El texto no se pinta: se guarda en el atributo y lo
+     muestra la burbuja al pasar el cursor o al tocarlo. Así la pantalla deja
+     de estar llena de letra chica que nadie lee dos veces. */
+  function info(texto, etiqueta) {
+    if (!texto) return '';
+    return '<button type="button" class="info" data-info="' + attr(texto) + '"' +
+           ' aria-label="' + attr(etiqueta || 'Qué significa esto') + '">i</button>';
+  }
   function pct(a, b) { return b > 0 ? Math.min(100, (a / b) * 100) : (a > 0 ? 100 : 0); }
   function barCls(real, cap, kind) {
     if (kind === 'income' || kind === 'saving' || kind === 'debt') return 'g';
@@ -63,9 +72,20 @@
         row.totalDebt > 0 ? '' : 'fine'));
     }
     if (row) {
-      t.push(tile('Margen para abonar', signed(cf.headroomWorst),
-        cf.squares ? 'Después de topes máximos y mínimos de deuda' : 'FALTAN ' + M(cf.gap) + ' para que el mes cuadre',
-        cf.squares ? 'fine' : 'alarm'));
+      /* Un solo veredicto en toda la app. Antes esta casilla gritaba "FALTAN
+         $257 para que el mes cuadre" mientras el aviso de abajo decía "mes
+         ajustado": dos frases distintas para el mismo hecho, en la misma
+         pantalla. El que manda es el del motor. */
+      var v = cf.verdict;
+      /* En un mes ajustado la cifra útil es la del mejor caso: eso es lo que
+         te queda SI te portas bien, y es lo que puedes abonar. Enseñar el peor
+         caso en negativo no le dice a nadie qué hacer. */
+      t.push(tile(v.code === 'over' ? 'Falta para cerrar el mes' : 'Margen para abonar',
+        v.code === 'over' ? M(cf.shortfall) : signed(v.code === 'warn' ? cf.headroomBest : cf.headroomWorst),
+        v.code === 'ok'   ? 'Te sobra aunque gastes el máximo de tus topes'
+        : v.code === 'warn' ? 'Solo si te quedas cerca del mínimo de tus topes; al máximo faltarían ' + M(cf.gap)
+        : 'Ni gastando el mínimo alcanza: hay que recortar',
+        v.code === 'ok' ? 'fine' : v.code === 'warn' ? '' : 'alarm'));
     } else {
       t.push(tile('Quedó en el mes', signed(cf.realUnassigned),
         'Todo lo que entró menos todo lo que salió', cf.realUnassigned < 0 ? 'alarm' : 'fine'));
@@ -235,8 +255,7 @@
         var wkTxt = i.plan.weekly ? M(i.plan.weekly.min) + '–' + M(i.plan.weekly.max) + '/sem × ' + i.plan.weeks : '';
         var fund = i.fundId ? ' <span class="badge b-fund">' + esc(CFG.fundById[i.fundId].name) + '</span>' : '';
         rows.push('<tr class="sub"><td style="min-width:260px">' +
-          '<span>' + esc(i.id + ' ' + i.name) + '</span>' + fund +
-          (i.hint ? '<br><span class="xs mut">' + esc(i.hint) + '</span>' : '') +
+          '<span>' + esc(i.id + ' ' + i.name) + '</span>' + info(i.hint, 'Qué entra en ' + i.name) + fund +
           (i.plan.max > 0 ? '<div class="bar"><i class="' + barCls(i.real, i.plan.max, c.kind) + '" style="width:' + pct(i.real, i.plan.max) + '%"></i></div>' : '') +
           '</td>' +
           '<td class="xs mut">' + esc(wkTxt) + (i.count ? '<br>' + i.count + ' mov.' : '') + '</td>' +
@@ -351,11 +370,14 @@
         '<td class="num b">' + esc(l[2]) + ' ' + M(l[1]) + '</td></tr>';
     }).join('');
 
-    var verdict = cf.squares
+    var verdict = cf.verdict.code === 'ok'
       ? '<tr class="tot"><td>MARGEN LIBRE PARA ABONO EXTRA<br><span class="xs mut">Mándalo a 10.5 y la fecha de salida se adelanta</span></td>' +
         '<td class="num b pos">' + M(cf.headroomWorst) + '</td></tr>'
-      : '<tr class="tot"><td>EL MES NO CUADRA<br><span class="xs mut">Tienes que recortar este monto o se cubre con tarjeta y la deuda sube</span></td>' +
-        '<td class="num b neg">faltan ' + M(cf.gap) + '</td></tr>';
+      : cf.verdict.code === 'warn'
+      ? '<tr class="tot"><td>MES AJUSTADO<br><span class="xs mut">Cuadra si te quedas cerca del mínimo de tus topes; gastando el máximo te faltarían ' +
+        M(cf.gap) + '</span></td><td class="num b">cuidado</td></tr>'
+      : '<tr class="tot"><td>NO ALCANZA<br><span class="xs mut">Ni gastando el mínimo de todos tus topes: hay que recortar o se cubre con tarjeta y la deuda sube</span></td>' +
+        '<td class="num b neg">faltan ' + M(cf.shortfall) + '</td></tr>';
 
     var best = '<tr><td class="xs mut">Si gastas el mínimo en todo, el margen sube a</td><td class="num ' + cls(cf.headroomBest) + '">' + signed(cf.headroomBest) + '</td></tr>';
 
@@ -393,7 +415,7 @@
   }
 
   root.FinUI = {
-    esc: esc, attr: attr, pct: pct, badge: badge, signed: signed, cls: cls, barCls: barCls,
+    esc: esc, attr: attr, info: info, pct: pct, badge: badge, signed: signed, cls: cls, barCls: barCls,
     tiles: tiles, notes: notes, weekTraffic: weekTraffic, captureForm: captureForm,
     txList: txList, monthBreakdown: monthBreakdown, reconcile: reconcile, merchants: merchants,
     ownerPanel: ownerPanel, auditPanel: auditPanel,

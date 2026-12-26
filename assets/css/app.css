@@ -355,3 +355,44 @@ details.rules .code { max-height: 220px; overflow: auto; margin: .5rem 0 0; }
   background: var(--critical); color: #fff; }
 #syncBar[hidden] { display: none; }
 #syncBar .btn { background: rgba(255,255,255,.22); color: #fff; border-color: transparent; }
+
+/* ---------------------------------------------------------------
+   ICONO DE INFORMACIÓN
+   Las pistas de cada renglón llenaban la pantalla: en la tabla del
+   mes eran setenta líneas de letra chica que casi nunca se leen. Se
+   guardan detrás de este icono — pasas el cursor en la computadora,
+   lo tocas en el teléfono. La burbuja vive pegada al <body>, no
+   dentro de la tabla, porque dentro la cortaría el scroll.
+   --------------------------------------------------------------- */
+.info {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.05rem; height: 1.05rem; margin-left: .3rem; padding: 0;
+  border: 1px solid var(--grid); border-radius: 50%;
+  background: transparent; color: var(--ink-2);
+  font: 600 .66rem/1 ui-sans-serif, system-ui, sans-serif;
+  cursor: pointer; vertical-align: middle; flex: none;
+}
+.info:hover, .info:focus-visible, .info.on { border-color: var(--brand-2); color: var(--brand-2); background: var(--surface-3); }
+.info:focus-visible { outline: 2px solid var(--brand-2); outline-offset: 1px; }
+
+.info-bubble {
+  position: fixed; z-index: 70; max-width: min(19rem, calc(100vw - 1.5rem));
+  padding: .5rem .65rem; border: 1px solid var(--line); border-radius: .5rem;
+  background: var(--card); color: var(--fg);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .18);
+  font-size: .78rem; line-height: 1.35; pointer-events: none;
+}
+.info-bubble[hidden] { display: none; }
+
+/* Cerrar un diálogo con una ✕ arriba, como cualquier ventana, en vez
+   de buscar un botón con palabra hasta el fondo del contenido. */
+.dlg-x {
+  position: absolute; top: .55rem; right: .55rem;
+  width: 2rem; height: 2rem; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: .5rem; background: transparent;
+  color: var(--ink-2); font-size: 1.15rem; line-height: 1; cursor: pointer;
+}
+.dlg-x:hover { background: var(--surface-3); color: var(--ink-1); }
+.dlg-x:focus-visible { outline: 2px solid var(--brand-2); outline-offset: 1px; }
+.dh { padding-right: 2.4rem; }

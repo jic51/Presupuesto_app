@@ -287,7 +287,7 @@
       : '<div class="empty">Con los últimos 3 meses registrados no hay categorías por encima de su tope. Captura más movimientos y aquí aparecerá de dónde recortar.</div>';
 
     var fundRows = funds.map(function (f) {
-      return '<tr><td>' + esc(f.name) + '<br><span class="xs mut">' + esc(f.hint) + '</span></td>' +
+      return '<tr><td>' + esc(f.name) + U.info(f.hint, 'Para qué es el fondo ' + f.name) + '</td>' +
         '<td class="num"><input type="number" class="fundMo" data-fund="' + attr(f.id) + '" value="' + f.monthly + '" min="0" step="1" style="width:84px;text-align:right"></td>' +
         '<td class="num">' + M(f.contributed) + '</td>' +
         '<td class="num">' + M(f.spent) + '</td>' +
@@ -313,8 +313,10 @@
     return '<div class="card"><h2>De dónde sacar para pagar más rápido' +
       '<span class="mut sm">promedio real de los 3 meses anteriores contra tu tope</span></h2>' + cut + '</div>' +
 
-      '<div class="card"><h2>Fondos de reserva <span class="mut sm">para lo que no es mensual: DMV, aceite, reparaciones, regalos</span></h2>' +
-      '<div class="hint-box">Aportas un poco cada mes. Cuando llega el gasto (cambio de aceite, placas, una llanta) lo registras en su sub-ítem y sale del fondo, no de tu mes. Total actual: <b>' + M(cf.plan.funds) + '/mes</b>.</div>' +
+      '<div class="card"><h2>Fondos de reserva' +
+      U.info('Aportas un poco cada mes. Cuando llega el gasto (un cambio de aceite, las placas, una llanta) lo registras ' +
+             'en su sub-ítem y sale del fondo, no de tu mes.', 'Cómo funcionan los fondos') +
+      ' <span class="mut sm">para lo que no es mensual · ' + M(cf.plan.funds) + '/mes en total</span></h2>' +
       '<div class="tscroll"><table><thead><tr><th>Fondo</th><th class="num">Aporte/mes</th><th class="num">Acumulado</th><th class="num">Gastado</th><th class="num">Disponible</th></tr></thead>' +
       '<tbody>' + fundRows + '</tbody></table></div></div>' +
 
@@ -362,12 +364,12 @@
         }).join('');
     }).join('');
 
-    return '<div class="card"><h2>Cuentas de la casa ' +
-      '<span class="mut sm">renombra, oculta o agrega · se comparte con el hogar</span></h2>' +
-      '<div class="hint-box">Ocultar una cuenta la saca de las listas y de tu efectivo disponible, ' +
-      'pero <b>no borra nada</b>: los movimientos que ya tiene se siguen viendo y contando en el mes. ' +
-      'Si la vuelves a mostrar, su saldo vuelve a sumar. Eliminar solo se puede si la cuenta es tuya ' +
-      'y no tiene ni un movimiento.</div>' +
+    return '<div class="card"><h2>Cuentas de la casa' +
+      U.info('Ocultar una cuenta la saca de las listas y de tu efectivo disponible, pero no borra nada: los ' +
+             'movimientos que ya tiene se siguen viendo y contando en el mes, y si la vuelves a mostrar su saldo ' +
+             'vuelve a sumar. Eliminar solo se puede si la cuenta es tuya y no tiene ni un movimiento.',
+             'Qué pasa al ocultar o eliminar una cuenta') +
+      ' <span class="mut sm">renombra, oculta o agrega · se comparte con el hogar</span></h2>' +
       '<div class="tscroll" style="max-height:460px;overflow-y:auto"><table><thead><tr>' +
       '<th>Cuenta</th><th>De quién</th><th></th><th></th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
       '<div style="margin-top:.8rem;display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">' +
@@ -460,8 +462,10 @@
     }).join('');
 
     return '<div class="card"><h2>' + months.length + ' meses — plan contra real' +
-      '<span class="mut sm">' + esc(E.monthLabel(months[0])) + ' a ' + esc(E.monthLabel(months[months.length - 1])) + '</span></h2>' +
-      '<div class="hint-box">Todos los números de plan se calculan con tus topes y tus días de pago reales: ninguno está escrito a mano.</div>' +
+      U.info('Todos estos números se calculan con tus topes y tus días de pago reales: ninguno está escrito a mano.',
+             'De dónde salen estos números') +
+      ' <span class="mut sm">' + esc(E.monthLabel(months[0])) + ' a ' + esc(E.monthLabel(months[months.length - 1])) + '</span></h2>' +
+
       '<div class="tscroll" style="max-height:640px;overflow-y:auto"><table><thead><tr>' +
       '<th>Mes</th><th class="num">Ingreso</th><th class="num">Vivienda</th><th class="num">Súper</th>' +
       '<th class="num">Comer fuera</th><th class="num">Auto y resto</th><th class="num">Deuda</th>' +

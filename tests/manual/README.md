@@ -37,3 +37,21 @@ node tests/manual/etiquetas.js
 
 El guardián en CI es `tests/ui.test.js`: vigila que nadie vuelva a escribir el
 valor del select por su cuenta, que es lo que causó el error.
+
+## ux.js — cómo se ve y se entiende
+
+Cuatro cosas que no se pueden revisar sin navegador:
+
+- el icono **i** reemplaza las pistas sueltas (62 en la tabla del mes, 0 líneas
+  de letra chica), aparece al pasar el cursor y se va al salir, y en el
+  teléfono se abre y se cierra al tocarlo, siempre dentro de la pantalla;
+- el **veredicto del mes** dice lo mismo en la casilla de arriba, en el cuadre
+  y en el aviso: antes había tres frases distintas para el mismo hecho;
+- cada diálogo cierra con la **✕** de la esquina;
+- al **editar en el teléfono** la pantalla sube al formulario con el campo del
+  monto visible, en vez de dejarte mirando el movimiento.
+
+```
+python3 -m http.server 8099
+node tests/manual/ux.js
+```
