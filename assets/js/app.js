@@ -241,9 +241,15 @@
     if (!isFinite(amount) || amount <= 0) { toast('El monto tiene que ser mayor que cero.'); return null; }
     var date = g('fDate');
     if (!E.monthKey(date)) { toast('Falta la fecha.'); return null; }
+    /* Una devolución se guarda en negativo dentro de su misma categoría: así
+       baja lo gastado ahí en vez de inflar el ingreso con dinero no ganado.
+       En una categoría de ingreso no tiene sentido y se ignora. */
+    var chk = document.getElementById('fRefund');
+    var dev = !!(chk && chk.checked) && it.catId !== '1';
     return {
       id: g('fId') || S.newId(), date: date, subId: subId,
-      amount: Math.abs(E.r2(amount)),
+      amount: dev ? -Math.abs(E.r2(amount)) : Math.abs(E.r2(amount)),
+      refund: dev || undefined,
       merchant: g('fMerchant').trim().slice(0, 120),
       account: E.accountInfo(state, g('fAccount')) ? g('fAccount') : 'macu_checking',
       note: g('fNote').trim().slice(0, 300),
@@ -286,6 +292,7 @@
     ['fId', 'fAmount', 'fMerchant', 'fNote', 'fGal', 'fPpg'].forEach(function (id) {
       var e = document.getElementById(id); if (e) e.value = '';
     });
+    var r = document.getElementById('fRefund'); if (r) r.checked = false;
     var b = document.querySelector('#txForm button[type=submit]');
     if (b) b.textContent = 'Guardar';
     syncFuelBox();
@@ -298,7 +305,9 @@
     editReturn = { y: window.scrollY, list: (document.getElementById('txScroll') || {}).scrollTop || 0 };
     if (tab !== 'tHoy') { tab = 'tHoy'; render({ top: true }); } else { render(); }
     var set = function (id, v) { var e = document.getElementById(id); if (e) e.value = v; };
-    set('fId', t.id); set('fDate', t.date); set('fAmount', t.amount);
+    set('fId', t.id); set('fDate', t.date); set('fAmount', Math.abs(t.amount));
+    var chk = document.getElementById('fRefund');
+    if (chk) chk.checked = t.amount < 0;
     set('fMerchant', t.merchant); set('fAccount', t.account); set('fNote', t.note);
     set('fGal', t.gallons || '');
     elegirCategoria(t.subId);   /* abre la caja de galones si la categoría la pide */

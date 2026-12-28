@@ -770,6 +770,51 @@ group('Antes de guardar: ¿no lo tenías ya?');
   ok(E.lastEntered(st, 5)[0].id === '2', 'el último capturado sale primero aunque su fecha sea vieja');
 })();
 
+group('Que te devuelvan lo que adelantaste no es ganar dinero');
+(function () {
+  /* Adelantas un gasto con tu tarjeta y te lo reembolsan. Si eso entra como
+     ingreso, parece que ganaste más de lo que ganaste, y sobre el ingreso se
+     calcula el diezmo, el margen y todo lo demás.
+     Lo correcto: va en LA MISMA categoría del gasto, en negativo. */
+  var st = S.emptyState();
+  st.transactions = [
+    { id: 'g', date: '2026-12-02', amount: 200, subId: '5.1', merchant: 'SAMS CLUB', account: 'macu_visa', type: 'expense' },
+    { id: 'd', date: '2026-12-04', amount: -130, subId: '5.1', merchant: 'Reembolso', account: 'macu_visa', type: 'expense' }
+  ];
+  near(E.rollup(st, '2026-12').variable.real, 70, 0.01, 'el gasto queda en lo que de verdad te costó');
+  near(E.rollup(st, '2026-12').income.real, 0, 0.01, 'y el ingreso del mes no se mueve ni un peso');
+  near(E.ingresoLimpio(st, '2026-12'), 0, 0.01, 'así que tampoco sube el diezmo');
+
+  /* Guardar en negativo tiene que sobrevivir al guardado y a la nube. */
+  var dev = S.normalizeTx({ id: 'd', date: '2026-12-04', amount: -130, subId: '5.1', merchant: 'x', account: 'macu_visa' });
+  near(dev.amount, -130, 0.01, 'el negativo se guarda tal cual');
+
+  /* Pero un "ingreso negativo" no significa nada: ahí sí se endereza. */
+  var raro = S.normalizeTx({ id: 'r', date: '2026-12-04', amount: -50, subId: '1.1', merchant: 'x', account: 'macu_checking' });
+  near(raro.amount, 50, 0.01, 'en una categoría de ingreso el negativo no aplica');
+})();
+
+group('El ingreso del mes se lee de arriba abajo, por fecha');
+(function () {
+  var st = S.emptyState();
+  st.transactions = [
+    { id: '1', date: '2026-12-03', amount: 755.26, subId: '1.1', merchant: 'A', account: 'macu_checking', type: 'income' },
+    { id: '2', date: '2026-12-17', amount: 936.00, subId: '1.1', merchant: 'B', account: 'macu_checking', type: 'income' },
+    { id: '3', date: '2026-12-24', amount: 885.06, subId: '1.1', merchant: 'C', account: 'macu_checking', type: 'income' },
+    { id: '4', date: '2026-12-10', amount: 748.92, subId: '1.1', merchant: 'D', account: 'macu_checking', type: 'income' }
+  ];
+  /* Ordenado por monto, los cheques de la misma quincena quedaban mezclados y
+     no se podía seguir el hilo de lo que fue entrando. */
+  var fechas = E.audit(st, '2026-12').income.rows.map(function (r) { return r.date; });
+  ok(fechas.join(',') === '2026-12-24,2026-12-17,2026-12-10,2026-12-03',
+     'lo último arriba y lo primero abajo', { got: fechas });
+
+  /* Dos el mismo día: primero el más grande, para que no bailen al repintar. */
+  st.transactions.push({ id: '5', date: '2026-12-24', amount: 2000, subId: '1.1', merchant: 'E', account: 'macu_checking', type: 'income' });
+  var r0 = E.audit(st, '2026-12').income.rows[0];
+  ok(r0.amount === 2000, 'y si cayeron el mismo día, primero el mayor', { got: r0.amount });
+})();
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));

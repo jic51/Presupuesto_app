@@ -965,8 +965,11 @@
     var txs = (state.transactions || []).filter(function (t) { return monthKey(t.date) === mKey; });
     var deCat = function (t) { return (CFG.itemsById[t.subId] || {}).catId; };
 
+    /* Por fecha, lo último arriba. Ordenarlo por monto mezclaba los cheques
+       de la misma quincena y no se podía seguir el hilo de lo que fue
+       entrando. Si dos cayeron el mismo día, primero el más grande. */
     var ingresos = txs.filter(function (t) { return deCat(t) === '1'; })
-      .sort(function (a, b) { return b.amount - a.amount; });
+      .sort(function (a, b) { return a.date === b.date ? b.amount - a.amount : (a.date < b.date ? 1 : -1); });
 
     /* El sueldo marca la escala: un "ingreso" varias veces mayor que tu
        cheque típico casi nunca es sueldo. */
@@ -1002,7 +1005,7 @@
     var gastosRaros = txs.filter(function (t) {
       return ['2','3','4','5','6','7','8','9'].indexOf(deCat(t)) >= 0 &&
              TRASPASO_RE.test(t.merchant || '') && !/\b(zelle|venmo|cash\s*app|paypal)\b/i.test(t.merchant || '');
-    }).sort(function (a, b) { return b.amount - a.amount; })
+    }).sort(function (a, b) { return a.date === b.date ? b.amount - a.amount : (a.date < b.date ? 1 : -1); })
       .map(function (t) { return { id: t.id, date: t.date, subId: t.subId, merchant: t.merchant, amount: r2(t.amount) }; });
 
     /* La renta es el gasto más grande de la casa: si no aparece, no es que

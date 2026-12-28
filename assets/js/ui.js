@@ -211,6 +211,14 @@
         '<div class="fld"><label for="fGal">Galones</label><input type="number" id="fGal" step="0.001" min="0" placeholder="0.000" inputmode="decimal"></div>' +
         '<div class="fld"><label for="fPpg">Precio por galón ($)</label><input type="number" id="fPpg" step="0.001" min="0" placeholder="se calcula solo" inputmode="decimal"></div>' +
       '</div>' +
+      /* Dinero que vuelve por algo que ya pagaste no es ingreso: es un gasto
+         que se cancela. Se guarda en la MISMA categoría del gasto, en negativo,
+         y así baja lo gastado en vez de inflar lo que crees que ganas. */
+      '<div class="fld check"><label><input type="checkbox" id="fRefund"> ' +
+        'Me devolvieron este dinero (resta del gasto, no suma al ingreso)</label>' +
+        info('Úsalo cuando alguien te paga algo que adelantaste: adelantaste un gasto con tu tarjeta y te lo reembolsaron, ' +
+               'devolviste algo a la tienda, te cancelaron un cobro. Ponlo en la misma categoría en que pagaste y márcalo aquí: ' +
+               'el gasto de esa categoría baja, y tu ingreso no se infla con dinero que no ganaste.', 'Qué es una devolución') + '</div>' +
       '<div class="fld"><label for="fNote">Nota (opcional)</label><input type="text" id="fNote" placeholder="compra de carne quincenal, abono con taxes…"></div>' +
       '<div class="row2"><button type="submit" class="btn btn-pri" style="justify-content:center">Guardar</button>' +
       '<button type="button" class="btn" id="fCancel" style="justify-content:center">Limpiar</button></div>' +
@@ -291,12 +299,13 @@
         '<td class="xs"><span class="b">' + esc(t.date.slice(5)) + '</span><br><span class="mut">sem ' + E.weekOfMonth(t.date) + '</span></td>' +
         '<td><span class="b">' + esc(t.merchant || '—') + '</span>' +
           (t.needsReview ? ' <span class="badge b-warn">clasificar</span>' : '') +
+          (t.amount < 0 ? ' <span class="badge b-ok">devolución</span>' : '') +
           '<br><span class="xs mut">' + esc(t.subId + ' ' + it.name) + '</span>' +
           '<br><span class="xs" style="color:' + (acc.affectsDebt ? 'var(--critical-text)' : 'var(--ink-2)') + '">' + esc(acc.short) +
           (acc.affectsDebt ? ' · sube deuda' : '') + '</span>' +
           (t.note ? '<br><span class="xs mut">' + esc(t.note) + '</span>' : '') +
           (variasManos && t.porNombre ? '<br><span class="xs mut">lo registró ' + esc(String(t.porNombre).split(' ')[0]) + '</span>' : '') + '</td>' +
-        '<td class="num ' + (isIn ? 'pos' : '') + '">' + (isIn ? '+' : '') + M(t.amount) + '</td>' +
+        '<td class="num ' + (isIn || t.amount < 0 ? 'pos' : '') + '">' + (isIn ? '+' : '') + M(t.amount) + '</td>' +
         '<td style="white-space:nowrap">' +
           '<button class="btn btn-sm" data-edit="' + attr(t.id) + '" title="Editar">✎</button> ' +
           '<button class="btn btn-sm btn-danger" data-del="' + attr(t.id) + '" title="Borrar">✕</button></td>' +

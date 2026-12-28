@@ -40,7 +40,11 @@ ok(typeof S.importBankCSV === 'undefined', 'storage ya no trae el importador pri
 
 console.log('\n── Montos y texto');
 var n = S.normalizeTx({ date: '2027-01-01', subId: '3.2', amount: -99, merchant: 'x'.repeat(300) });
-ok(n.amount === 99, 'un monto negativo se guarda en positivo');
+/* En un gasto, un negativo es una devolución: dinero que volvió por algo que
+   ya habías pagado. Se respeta, para que reste de esa categoría. */
+ok(n.amount === -99, 'en un gasto, un monto negativo es una devolución y se respeta');
+ok(S.normalizeTx({ date: '2027-01-01', subId: '1.1', amount: -99, merchant: 'x' }).amount === 99,
+   'pero en una categoría de ingreso no significa nada y se endereza');
 ok(n.merchant.length === 120, 'el comercio se recorta a 120 caracteres');
 ok(S.normalizeTx({ subId: '3.2', amount: 10 }) === null, 'un movimiento sin fecha ni mes se descarta');
 ok(S.normalizeTx({ date: '2027-01-01', subId: 'inventada', amount: 10 }) === null, 'una subcategoría inexistente se descarta');

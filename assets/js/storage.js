@@ -124,7 +124,10 @@
       id: t.id != null ? String(t.id) : newId(),
       date: date,
       subId: subId,
-      amount: Math.abs(Number(t.amount) || 0),
+      /* Un monto negativo es una devolución: dinero que volvió por algo que ya
+         habías pagado. Se guarda tal cual, en su misma categoría, para que
+         reste del gasto. En una categoría de ingreso no tiene sentido. */
+      amount: it.catId === '1' ? Math.abs(Number(t.amount) || 0) : (Number(t.amount) || 0),
       merchant: String(t.merchant || '').slice(0, 120),
       account: CFG.accountById[t.account] ? t.account : mapLegacyMethod(t.method),
       note: String(t.note || '').slice(0, 300),

@@ -403,3 +403,32 @@ Cada fila lleva su icono: *"El banco lo escribió de 4 maneras: …"*.
 *"¿Dos nombres son el mismo sitio?"*: dos listas y un botón. Se guarda en el
 estado, viaja a la nube y al respaldo, vale para todos los meses y se puede
 deshacer. Ningún catálogo de nombres va a cubrirlo todo; esto sí.
+
+## Ronda 16 — 28-dic-2026
+
+**120. La versión no llegaba a los navegadores.** El `sw.js` se quedó con el
+número de caché anterior, así que el contenido nuevo estaba publicado pero el
+service worker seguía sirviendo la copia vieja. Regla para la próxima: **el
+número del `CACHE` se sube en su propio paso**, antes del commit, nunca dentro
+del mismo comando. Si ese paso falla, se ve.
+
+**121. El ingreso del mes salía ordenado por monto.** Los cheques de una
+quincena quedaban mezclados con los de otra y no se podía seguir el hilo de lo
+que fue entrando. Ahora va por fecha, lo último arriba; si dos cayeron el mismo
+día, primero el mayor, para que no bailen al repintar. Igual la tabla de
+"gastos que parecen traspasos".
+
+**122. Devoluciones: que te paguen lo que adelantaste no es ganar dinero.**
+Adelantas un gasto con tu tarjeta y te lo reembolsan después. Contarlo como
+ingreso hace creer que ganaste de más, y sobre el ingreso se calcula el
+diezmo, el margen y todo lo demás.
+
+Lo correcto es que **cancele el gasto**, no que sume al ingreso. En el
+formulario hay una casilla: *"Me devolvieron este dinero (resta del gasto, no
+suma al ingreso)"*. Se guarda en la **misma categoría en que pagaste**, en
+negativo: si en una categoría hay $200 de gastos y entra una devolución de
+$130, esa categoría queda en $70, el ingreso no se mueve, y el dinero vuelve a
+estar disponible solo. En la lista sale con su insignia *devolución*.
+
+Un negativo en una categoría de ingreso no significa nada, así que ahí se
+endereza al guardar.
