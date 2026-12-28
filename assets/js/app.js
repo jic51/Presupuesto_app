@@ -538,6 +538,14 @@
       }, { titulo: 'Deshacer las uniones', si: 'Sí, deshacerlas', peligro: true });
       return;
     }
+    if (t.dataset.sim) {
+      var cuanto = Number(t.dataset.sim) || 0;
+      state.__simExtra = cuanto;
+      if (!cuanto) { state.__simLump = 0; }
+      render();
+      toast(cuanto ? 'Probando con ' + E.money(cuanto) + ' al mes.' : 'Prueba borrada.');
+      return;
+    }
     if (t.dataset.quick) {
       elegirCategoria(t.dataset.quick);
       var com = document.getElementById('fMerchant');

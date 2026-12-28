@@ -207,6 +207,10 @@
       .map(function (k) { return esc(CFG.OWNERS[k]) + ': <b>' + M(hogar.byOwner[k]) + '</b>'; }).join(' · ');
 
     var sim = state.__whatIf;
+    /* El cheque de un mes de cinco cheques: su palanca más grande y la que
+       ya tiene. Sale del promedio real de sus cheques, no de un número fijo. */
+    var chequeExtra = Math.round(E.incomeProjection(state, mKey).avgCheck || 0);
+
     return cajaCard +
       '<div class="card"><h2>Deuda del hogar' +
       '<span class="mut sm">' + (hogar.change == null ? 'aún no hay mes anterior para comparar'
@@ -223,25 +227,43 @@
       '<div class="card"><h2>Saldos reales <span class="mut sm">la proyección arranca del último saldo que captures</span></h2>' +
       '<div class="tiles" style="margin:0">' + cards + '</div></div>' +
 
-      '<div class="card"><h2>Extinción de la deuda — método avalancha' +
+      '<div class="card"><h2>Cómo se va acabando la deuda' +
+      U.info('Se paga el mínimo de todas y lo que sobra va completo a la que cobra la tasa más alta. ' +
+             'Cuando esa queda en cero, todo su pago pasa a la siguiente más cara, y así: cada deuda que ' +
+             'cae hace más grande el pago de la que sigue. Se le llama avalancha, y es la forma de pagar ' +
+             'menos interés en total. Si dos cobran lo mismo, primero la tarjeta, porque su cupo se libera ' +
+             'y eso ayuda a tu score.', 'Por qué se pagan en este orden') +
       '<span class="mut sm">' + (am.freeMonth ? 'libre en ' + esc(E.monthLabel(am.freeMonth)) + ' · interés total ' + M(am.totalInterest) : 'no se liquida en el horizonte') + '</span></h2>' +
       debtChart(am) + '</div>' +
 
-      '<div class="card"><h2>Simulador: ¿qué pasa si abono más?</h2>' +
+      '<div class="card"><h2>Simulador: ¿qué pasa si abono más?' +
+      U.info('Aquí pruebas, no cambias nada. Escribes cuánto abonarías de más y la app recalcula en qué mes ' +
+             'saldrías de deudas y cuánto interés te ahorras. Nada de esto se guarda ni modifica tu plan: ' +
+             'es para ver si vale la pena el esfuerzo antes de hacerlo.', 'Para qué sirve el simulador') +
+      '<span class="mut sm">no cambia nada: solo te enseña el resultado</span></h2>' +
       '<div class="row3">' +
         '<div class="fld"><label for="simExtra">Abono extra cada mes ($)</label><input type="number" id="simExtra" min="0" step="10" value="' + (state.__simExtra || 0) + '"></div>' +
         '<div class="fld"><label for="simLumpMonth">Mes del pago único</label><select id="simLumpMonth">' +
           E.monthList(CFG.PLAN.startMonth, CFG.PLAN.months).map(function (m) {
             return '<option value="' + attr(m) + '"' + (state.__simLumpMonth === m ? ' selected' : '') + '>' + esc(E.monthLabel(m)) + '</option>';
           }).join('') + '</select></div>' +
-        '<div class="fld"><label for="simLump">Pago único ($) — por ejemplo tu reembolso de taxes</label><input type="number" id="simLump" min="0" step="100" value="' + (state.__simLump || 0) + '"></div>' +
+        '<div class="fld"><label for="simLump">Pago único ($)</label><input type="number" id="simLump" min="0" step="100" value="' + (state.__simLump || 0) + '">' +
+          '<span class="xs mut">un reembolso de taxes, un bono, la venta de algo</span></div>' +
       '</div>' +
-      (sim ? '<table><tr><td>Hoy</td><td class="num b">' + (sim.base.months != null ? sim.base.months + ' meses · libre en ' + esc(E.monthLabel(sim.base.freeMonth)) : 'no se liquida') +
-             '</td><td class="num">interés ' + M(sim.base.interest) + '</td></tr>' +
-             '<tr><td>Con lo que simulas</td><td class="num b pos">' + (sim.test.months != null ? sim.test.months + ' meses · libre en ' + esc(E.monthLabel(sim.test.freeMonth)) : 'no se liquida') +
-             '</td><td class="num">interés ' + M(sim.test.interest) + '</td></tr>' +
-             '<tr class="tot"><td>Ganas</td><td class="num b pos">' + (sim.monthsSaved || 0) + ' meses menos</td>' +
-             '<td class="num b pos">' + M(sim.interestSaved) + ' de interés</td></tr></table>' : '') +
+
+      /* Tres pruebas de un toque. Un campo vacío no invita a nada; un botón que
+         dice "tu cheque extra" sí, y es justo la palanca que él tiene. */
+      '<div class="chips" style="margin:.1rem 0 .7rem">' +
+        '<button type="button" class="chip" data-sim="50">Probar con $50 al mes</button>' +
+        '<button type="button" class="chip" data-sim="100">Con $100 al mes</button>' +
+        (chequeExtra > 0 ? '<button type="button" class="chip" data-sim="' + attr(chequeExtra) +
+           '">Con tu cheque extra (' + M(chequeExtra) + ')</button>' : '') +
+        '<button type="button" class="chip" data-sim="0">Borrar la prueba</button>' +
+      '</div>' +
+
+      (sim ? simTabla(sim) :
+        '<p class="sm mut">Escribe un número arriba —o toca uno de los botones— y aquí abajo te digo ' +
+        'cuántos meses te adelanta y cuánto interés te ahorra.</p>') +
       '</div>' +
 
       '<div class="card"><h2>Tabla mes a mes <span class="mut sm">el excedente de un mes sin deuda se va al ahorro, no se pierde</span></h2>' +
@@ -264,6 +286,40 @@
       '<span class="badge b-warn">ajustado</span> es que cuadra si te quedas cerca del mínimo de tus topes, y ' +
       '<span class="badge b-over">faltan $X</span> es que no alcanza ni gastando el mínimo. ' +
       'Pasa el cursor por encima para ver las cuentas.</p></div>';
+  }
+
+  /* El resultado de la simulación, en frases, no en una tabla de números
+     sueltos. "Ganas 7 meses menos" no es español; "sales 7 meses antes" sí. */
+  function simTabla(sim) {
+    var hoy  = sim.base.months != null
+      ? sim.base.months + ' meses más, hasta ' + esc(E.monthLabel(sim.base.freeMonth))
+      : 'con este plan no se acaba';
+    var con  = sim.test.months != null
+      ? sim.test.months + ' meses más, hasta ' + esc(E.monthLabel(sim.test.freeMonth))
+      : 'aun así no se acaba';
+    var meses = sim.monthsSaved || 0;
+    var plata = sim.interestSaved || 0;
+
+    var veredicto;
+    if (meses > 0 && plata > 0) {
+      veredicto = '<b class="pos">Sales ' + meses + ' mes' + (meses > 1 ? 'es' : '') + ' antes</b> y te ahorras <b class="pos">' +
+                  M(plata) + '</b> de interés.';
+    } else if (plata > 0) {
+      veredicto = 'No adelanta ningún mes completo, pero te ahorras <b class="pos">' + M(plata) + '</b> de interés.';
+    } else if (meses > 0) {
+      veredicto = '<b class="pos">Sales ' + meses + ' mes' + (meses > 1 ? 'es' : '') + ' antes.</b>';
+    } else {
+      veredicto = 'Con esa cantidad no cambia nada: prueba con más.';
+    }
+
+    return '<table><tr><td>Como vas hoy</td><td class="num b">' + hoy + '</td>' +
+           '<td class="num">' + M(sim.base.interest) + ' de interés</td></tr>' +
+           '<tr><td>Si abonas eso</td><td class="num b pos">' + con + '</td>' +
+           '<td class="num">' + M(sim.test.interest) + ' de interés</td></tr></table>' +
+           '<p class="sm" style="margin:.6rem 0 0">' + veredicto + '</p>' +
+           (meses > 0 || plata > 0
+             ? '<p class="xs mut" style="margin:.3rem 0 0">Para hacerlo de verdad, registra ese abono en ' +
+               '<b>10.5 Abono extraordinario</b> cuando lo pagues.</p>' : '');
   }
 
   /* ===================== PESTAÑA PLAN Y RECORTES ===================== */

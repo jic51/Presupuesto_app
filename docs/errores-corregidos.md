@@ -489,3 +489,47 @@ Tres detalles que no se ven pero importan:
 Queda un `confirm()`, dentro de `preguntar()`, para un navegador sin `<dialog>`:
 mejor una ventana fea que perder la función. Una prueba falla si aparece
 cualquier otro.
+
+## Ronda 19 — 28-dic-2026 · el simulador
+
+**126. El simulador no decía para qué servía.** Tres campos vacíos y nada más.
+Nadie escribe un número en un campo que no sabe qué hace, y menos en la
+pestaña de deudas. Ahora el encabezado dice *"no cambia nada: solo te enseña el
+resultado"*, y detrás del icono está lo demás: que es para ver si vale la pena
+el esfuerzo **antes** de hacerlo, y que nada se guarda.
+
+**127. Vacío parecía roto.** Sin un número escrito no aparecía ninguna tabla,
+así que la pantalla no reaccionaba. Ahora dice: *"Escribe un número arriba —o
+toca uno de los botones— y aquí abajo te digo cuántos meses te adelanta y
+cuánto interés te ahorra."*
+
+**128. Nadie va a teclear para probar.** Cuatro botones de un toque: $50 al
+mes, $100 al mes, **tu cheque extra** y borrar la prueba. El del cheque sale
+del promedio real de sus cheques, no de un número escrito a mano, y es
+exactamente la palanca de los meses de cinco cheques que el instructivo
+menciona desde el principio sin dar forma de probarla.
+
+**129. El resultado era una tabla de números sueltos.** Decía *"Ganas · 7 meses
+menos · $2,884.00 de interés"*, que ni es español ni dice qué hacer. Ahora:
+
+```
+Como vas hoy     27 meses más, hasta Feb 2029     $5,670.76 de interés
+Si abonas eso    25 meses más, hasta Dic 2028     $5,006.45 de interés
+
+Sales 2 meses antes y te ahorras $664.31 de interés.
+Para hacerlo de verdad, registra ese abono en 10.5 Abono extraordinario
+cuando lo pagues.
+```
+
+Y los casos que antes quedaban mudos: si no adelanta un mes completo lo dice
+igual ("No adelanta ningún mes completo, pero te ahorras $X"), y si la cantidad
+no alcanza para nada, lo dice ("Con esa cantidad no cambia nada: prueba con
+más") en vez de enseñar ceros.
+
+**130. "Extinción de la deuda — método avalancha".** *Extinción* suena a
+trámite y *avalancha* es jerga que nadie tiene por qué saber. El título es
+**"Cómo se va acabando la deuda"**, y detrás del icono está el método en
+palabras: se paga el mínimo de todas, lo que sobra va completo a la de tasa
+más alta, y cuando esa cae su pago entero pasa a la siguiente — cada deuda que
+muere engorda el pago de la que sigue. Incluye por qué, en un empate de tasa,
+primero la tarjeta: su cupo se libera y eso ayuda al score.

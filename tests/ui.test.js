@@ -116,6 +116,36 @@ group('Las preguntas las hace la app, no el navegador');
   });
 })();
 
+group('El simulador dice qué ganas, no solo números');
+(function () {
+  var plan = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'ui-plan.js'), 'utf8');
+
+  /* Tres campos vacíos no invitan a nada. Un botón que dice "tu cheque extra"
+     sí, y es justo la palanca que ya tiene en los meses de cinco cheques. */
+  ok(/data-sim="50"/.test(plan) && /data-sim="100"/.test(plan), 'hay pruebas de un toque');
+  ok(/cheque extra/.test(plan), 'y una con su propio cheque, calculado de sus cheques reales');
+  ok(/data-sim="0"/.test(plan), 'y una para borrar la prueba');
+  ok(/avgCheck/.test(plan), 'el monto del cheque sale del promedio real, no de un número escrito a mano');
+
+  /* Sin nada escrito el simulador no enseñaba nada y parecía roto. */
+  ok(/Escribe un número arriba/.test(plan), 'vacío, dice qué hacer para que pase algo');
+  ok(/no cambia nada/.test(plan), 'y deja claro que no toca tu plan');
+
+  var app2 = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'app.js'), 'utf8');
+  ok(/t\.dataset\.sim/.test(app2), 'los botones están conectados');
+
+  /* "Ganas 7 meses menos" no es español. */
+  var vivo = plan.replace(/\/\*[\s\S]*?\*\//g, '');   /* los comentarios no son pantalla */
+  ok(!/meses menos/.test(vivo), 'ya no dice "meses menos" en ninguna pantalla');
+  ok(/Sales ' \+ meses \+ ' mes'/.test(plan), 'dice "sales N meses antes"', { });
+  ok(/No adelanta ningún mes completo/.test(plan), 'y si no adelanta un mes entero, lo dice en vez de callar');
+  ok(/no cambia nada: prueba con más/i.test(plan), 'y si no cambia nada, también');
+
+  /* Avalancha es jerga: hay que explicar por qué se paga en ese orden. */
+  ok(/Por qué se pagan en este orden/.test(plan), 'el orden de pago tiene su explicación');
+  ok(!/Extinción de la deuda/.test(plan), 'y el título ya no dice "extinción"');
+})();
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));
