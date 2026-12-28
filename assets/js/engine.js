@@ -1037,6 +1037,7 @@
         text: 'Cuadra si te quedas cerca del mínimo de tus topes. Si gastas el máximo de todos, te faltarían ' +
               money(cf.gap) + '.' });
     }
+    var faltanSaldo = [];
     CFG.DEBTS.forEach(function (d) {
       var act = cards[d.id];
       if (act && act.purchases > 0) {
@@ -1047,10 +1048,22 @@
             : 'Cubierto por tus pagos de ' + money(act.payments) + '.' });
       }
       if (!esHistorico && CFG.debtById[d.id].needsInput && debtBalanceAt(state, d.id, mKey) === null) {
-        out.push({ level: 'warn', title: 'Falta el saldo de ' + d.name,
-          text: CFG.debtById[d.id].note });
+        faltanSaldo.push(d);
       }
     });
+
+    /* Tres avisos seguidos que dicen lo mismo son un muro, no tres avisos: se
+       juntan en uno que nombra las deudas y explica qué se pierde sin ellas. */
+    if (faltanSaldo.length === 1) {
+      out.push({ level: 'warn', title: 'Falta el saldo de ' + faltanSaldo[0].name,
+        text: CFG.debtById[faltanSaldo[0].id].note });
+    } else if (faltanSaldo.length > 1) {
+      out.push({ level: 'warn',
+        title: 'Faltan ' + faltanSaldo.length + ' saldos por capturar',
+        text: faltanSaldo.map(function (d) { return d.name.split('·')[0].trim(); }).join(', ') +
+              '. Mientras no estén, la proyección y la fecha de salida de deudas salen optimistas: ' +
+              'esas deudas no se proyectan. Captúralos en Deudas → Capturar saldo real.' });
+    }
     /* La deuda es una sola, aunque esté repartida en dos nombres. */
     var hog = householdDebt(state, mKey);
     var subieron = hog.rows.filter(function (r) { return r.change != null && r.change > 0.01; });

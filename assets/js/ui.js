@@ -45,20 +45,28 @@
     var inc = cf.income;
 
     var t = [];
-    t.push(tile('Ingreso del mes', M(inc.realTotal),
+    t.push(tile('Entró este mes', M(inc.realTotal),
       row ? inc.receivedChecks + ' de ' + inc.expectedChecks + ' cheques · proyección ' + M(inc.projected)
           : 'Lo que de verdad entró ese mes',
-      row && inc.isFiveCheckMonth ? 'fine' : ''));
-    t.push(tile('Gasto operativo real', M(ro.operating.real),
+      row && inc.isFiveCheckMonth ? 'fine' : '',
+      'Todo el dinero que entró y ya registraste: cheques, ventas, Zelle recibido. La proyección es lo que ' +
+      'se espera del mes completo, contando los cheques que faltan por cobrar.'));
+    /* "Gasto operativo" es palabra de contador. Lo que el usuario quiere saber
+       es cuánto lleva gastado en vivir, que no incluye pagar deudas ni ahorrar. */
+    t.push(tile('Gastado en vivir', M(ro.operating.real),
       row ? 'Tope del mes ' + M(ro.operating.planMax) + ' · usado ' + Math.round(pct(ro.operating.real, ro.operating.planMax)) + '%'
           : 'Lo que de verdad salió, sin pagos a deuda ni ahorro',
-      row && ro.operating.real > ro.operating.planMax ? 'alarm' : ''));
+      row && ro.operating.real > ro.operating.planMax ? 'alarm' : '',
+      'Renta, luz, súper, gasolina, salidas: las categorías 2 a 9. No cuenta lo que pagaste a deudas ni lo ' +
+      'que ahorraste, porque eso no es gasto de vivir: es dinero que cambia de sitio.'));
     var pend = inc.pendingChecks;
     if (row) {
-      t.push(tile('Saldo real a hoy', signed(cf.realUnassigned),
-        pend > 0 ? 'Cobrado menos lo que ya salió · faltan ' + pend + ' cheque(s) por ' + M(E.r2(pend * inc.avgCheck))
-                 : 'Cobrado menos todo lo que salió · mes completo',
-        cf.realUnassigned < 0 && pend === 0 ? 'alarm' : ''));
+      t.push(tile('Te queda a hoy', signed(cf.realUnassigned),
+        pend > 0 ? 'Faltan ' + pend + ' cheque(s) por cobrar: ' + M(E.r2(pend * inc.avgCheck))
+                 : 'Mes completo: ya entró y salió todo',
+        cf.realUnassigned < 0 && pend === 0 ? 'alarm' : '',
+        'Lo que entró menos TODO lo que salió, incluidos los pagos a deuda y el ahorro. No es el saldo de tu ' +
+        'cuenta en el banco: aquí solo cuenta lo de este mes, no lo que traías de antes.'));
     } else {
       var deuda = (ro.cats.filter(function (c) { return c.id === '10'; })[0] || { real: 0 }).real;
       t.push(tile('Pagado a deuda', M(deuda), 'Lo que salió a préstamos y tarjetas ese mes', deuda > 0 ? 'fine' : ''));
@@ -69,7 +77,9 @@
     } else {
       t.push(tile('Deuda total', row.totalDebt > 0 ? M(row.totalDebt) : '$0.00 — LIBRE',
         am.freeMonth ? 'Libre de deudas: ' + E.monthLabel(am.freeMonth) + ' (' + am.monthsToFree + ' meses)' : 'Con este plan no se liquida en el horizonte',
-        row.totalDebt > 0 ? '' : 'fine'));
+        row.totalDebt > 0 ? '' : 'fine',
+        'Lo que deben entre los dos en este mes de la proyección: tarjetas y préstamos. Las deudas sin saldo ' +
+        'capturado no están aquí, así que si falta alguna el número sale optimista.'));
     }
     if (row) {
       /* Un solo veredicto en toda la app. Antes esta casilla gritaba "FALTAN
@@ -85,15 +95,19 @@
         v.code === 'ok'   ? 'Te sobra aunque gastes el máximo de tus topes'
         : v.code === 'warn' ? 'Solo si te quedas cerca del mínimo de tus topes; al máximo faltarían ' + M(cf.gap)
         : 'Ni gastando el mínimo alcanza: hay que recortar',
-        v.code === 'ok' ? 'fine' : v.code === 'warn' ? '' : 'alarm'));
+        v.code === 'ok' ? 'fine' : v.code === 'warn' ? '' : 'alarm',
+        'Lo que sobra después de pagar todo lo del mes y los mínimos de las deudas. Es el dinero con el que ' +
+        'puedes abonar de más y adelantar la fecha de salida; mándalo a 10.5 Abono extraordinario.'));
     } else {
       t.push(tile('Quedó en el mes', signed(cf.realUnassigned),
         'Todo lo que entró menos todo lo que salió', cf.realUnassigned < 0 ? 'alarm' : 'fine'));
     }
     return '<div class="tiles">' + t.join('') + '</div>';
 
-    function tile(lab, val, hint, mod) {
-      return '<div class="tile ' + mod + '"><div class="lab">' + esc(lab) + '</div>' +
+    /* El cuarto argumento es el modificador de color; el quinto, la
+       explicación larga, que va detrás del icono para no llenar la casilla. */
+    function tile(lab, val, hint, mod, expl) {
+      return '<div class="tile ' + mod + '"><div class="lab">' + esc(lab) + info(expl, 'Qué es ' + lab) + '</div>' +
              '<div class="val">' + esc(val) + '</div><div class="hint">' + esc(hint) + '</div></div>';
     }
   }
@@ -137,6 +151,9 @@
         '</div>');
     }
     return '<div class="card"><h2>Semáforo semanal — súper y salidas a comer' +
+      info('Solo cuenta súper y salidas a comer, que es donde se puede decidir día a día. La renta o la luz no ' +
+           'entran aquí: ya están pagadas o van a llegar igual. Las semanas van del 1 al 7, del 8 al 14, etc., ' +
+           'no de lunes a domingo, para que siempre sean las mismas en todos los meses.', 'Qué cuenta el semáforo') +
       '<span class="mut sm">tope de ' + M(weekCap(state, mKey)) + ' por semana</span></h2>' +
       '<div class="weeks">' + blocks.join('') + '</div></div>';
   }
@@ -200,8 +217,19 @@
       return E.monthKey(t.date) === mKey && (!filterSub || t.subId === filterSub);
     }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
 
+    /* Sumar ingresos y gastos en un solo número daba una cifra que no es
+       ninguna de las dos: ni lo que entró ni lo que salió. Van separados. */
+    var entro = E.sum(txs, function (t) {
+      var ti = CFG.itemsById[t.subId];
+      return (ti && ti.catId === '1') ? Math.abs(Number(t.amount) || 0) : 0;
+    });
+    var salio = E.sum(txs, function (t) {
+      var ti = CFG.itemsById[t.subId];
+      return (ti && ti.catId === '1') ? 0 : Math.abs(Number(t.amount) || 0);
+    });
     var head = '<div class="card"><h2>Movimientos de ' + esc(E.monthLabel(mKey)) +
-      ' <span class="mut sm">' + txs.length + ' registros · ' + M(E.sum(txs, function (t) { return t.amount; })) + '</span></h2>';
+      ' <span class="mut sm">' + txs.length + (txs.length === 1 ? ' movimiento' : ' movimientos') +
+      (entro ? ' · entró ' + M(entro) : '') + (salio ? ' · salió ' + M(salio) : '') + '</span></h2>';
 
     if (!txs.length) {
       return head + '<div class="empty">Sin movimientos en ' + esc(E.monthLabel(mKey)) +
@@ -218,7 +246,7 @@
       var acc = E.accountInfo(state, t.account) || { short: t.account, affectsDebt: null };
       var isIn = it.catId === '1';
       return '<tr' + (editId && t.id === editId ? ' class="editing"' : '') + '>' +
-        '<td class="xs"><span class="b">' + esc(t.date.slice(5)) + '</span><br><span class="mut">S' + E.weekOfMonth(t.date) + '</span></td>' +
+        '<td class="xs"><span class="b">' + esc(t.date.slice(5)) + '</span><br><span class="mut">sem ' + E.weekOfMonth(t.date) + '</span></td>' +
         '<td><span class="b">' + esc(t.merchant || '—') + '</span>' +
           (t.needsReview ? ' <span class="badge b-warn">clasificar</span>' : '') +
           '<br><span class="xs mut">' + esc(t.subId + ' ' + it.name) + '</span>' +
@@ -309,14 +337,20 @@
     return '<div class="card"><h2>De dónde sale el ingreso de ' + esc(E.monthLabel(mKey)) +
       '<span class="mut sm">cada peso, con su nombre</span></h2>' +
       '<div class="tiles" style="margin:0 0 .7rem">' +
-        '<div class="tile"><div class="lab">Lo que suma la app</div><div class="val">' + M(a.income.total) + '</div>' +
-          '<div class="hint">todo lo de la categoría 1</div></div>' +
+        '<div class="tile"><div class="lab">Lo que suma la app' +
+          info('Todo lo que registraste como entrada, incluido lo que al final no es dinero ganado.',
+               'Qué suma la app') + '</div><div class="val">' + M(a.income.total) + '</div>' +
+          '<div class="hint">todas las entradas del mes</div></div>' +
         '<div class="tile fine"><div class="lab">Sueldo de verdad</div><div class="val pos">' + M(a.income.sueldo) + '</div>' +
           '<div class="hint">cheques de nómina del mes</div></div>' +
-        '<div class="tile ' + (a.income.dudoso > 0 ? 'alarm' : '') + '"><div class="lab">Dudoso</div><div class="val">' + M(a.income.dudoso) + '</div>' +
-          '<div class="hint">' + (a.income.dudoso > 0 ? 'traspasos, préstamos o sin identificar' : 'nada raro') + '</div></div>' +
-        '<div class="tile"><div class="lab">Ingreso limpio</div><div class="val">' + M(a.income.limpio) + '</div>' +
-          '<div class="hint">lo que quedaría si quitas lo dudoso</div></div>' +
+        '<div class="tile ' + (a.income.dudoso > 0 ? 'alarm' : '') + '"><div class="lab">No es dinero ganado' +
+          info('Dinero tuyo que cambió de cuenta, un préstamo que te dieron, o algo que todavía no sabes qué es. ' +
+               'Entró a tu banco, sí, pero no lo ganaste: contarlo como ingreso hace creer que el mes cerró ' +
+               'mejor de lo que cerró.', 'Qué es dinero que no ganaste') + '</div>' +
+          '<div class="val">' + M(a.income.dudoso) + '</div>' +
+          '<div class="hint">' + (a.income.dudoso > 0 ? 'traspasos, préstamos o sin identificar' : 'nada de esto este mes') + '</div></div>' +
+        '<div class="tile"><div class="lab">Ingreso de verdad</div><div class="val">' + M(a.income.limpio) + '</div>' +
+          '<div class="hint">con lo que de verdad cuentas</div></div>' +
       '</div>' +
       (a.income.dudoso > 0
         ? '<div class="hint-box">Lo marcado en amarillo <b>no es dinero que ganaste</b>: es dinero tuyo cambiando de cuenta, prestado, ' +

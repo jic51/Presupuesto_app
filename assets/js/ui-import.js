@@ -11,6 +11,14 @@
     });
   }
 
+  /* El mismo icono de información que ui.js, repetido aquí a propósito: este
+     archivo tiene que poder probarse en Node sin cargar la interfaz entera. */
+  function info(texto, etiqueta) {
+    if (!texto) return '';
+    return '<button type="button" class="info" data-info="' + esc(texto) + '"' +
+           ' aria-label="' + esc(etiqueta || 'Qué significa esto') + '">i</button>';
+  }
+
   function money(n) { return E.money(Math.abs(Number(n) || 0)); }
 
   /* Un <select> con todo el catálogo, agrupado por categoría. */
@@ -46,8 +54,8 @@
   }
 
   function rowState(x) {
-    if (x.internal)  return { cls: 'mut',      txt: 'Interno · no es gasto' };
-    if (x.duplicate) return { cls: 'warn',     txt: 'Duplicado · ' + x.dupReason };
+    if (x.internal)  return { cls: 'mut',      txt: 'Traspaso entre tus cuentas · no entra' };
+    if (x.duplicate) return { cls: 'warn',     txt: 'Ya lo tienes · ' + x.dupReason };
     if (!x.subId)    return { cls: 'crit',     txt: 'Dime qué es' };
     if (x.confidence < 0.6) return { cls: 'warn', txt: 'Revísalo: ' + x.reason };
     if (x.refund)    return { cls: 'good',     txt: 'Devolución' };
@@ -62,11 +70,18 @@
 
     var h = '<div class="imp-head">' +
       '<div class="imp-tiles">' +
-        tile('Leídos', s.total, '') +
-        tile('Entran solos', s.auto, s.auto ? 'good' : '') +
-        tile('Por revisar', s.review, s.review ? 'warn' : 'good') +
-        tile('Internos', s.internal, 'mut') +
-        tile('Duplicados', s.duplicate, s.duplicate ? 'warn' : 'mut') +
+        tile('Leídos', s.total, '',
+          'Todas las líneas del archivo que la app entendió como un movimiento, con fecha y monto.') +
+        tile('Entran solos', s.auto, s.auto ? 'good' : '',
+          'Reconoció el comercio y ya les puso categoría y cuenta. Puedes cambiarlos igual antes de importar.') +
+        tile('Por revisar', s.review, s.review ? 'warn' : 'good',
+          'No está segura de la categoría. Corrígelos y lo aprende: ese comercio entra solo la próxima vez.') +
+        tile('Traspasos', s.internal, 'mut',
+          'Dinero tuyo moviéndose entre tus propias cuentas, o un pago a tu tarjeta desde tu banco. ' +
+          'No es ingreso ni gasto, así que no entra: contarlo inflaría los dos lados.') +
+        tile('Duplicados', s.duplicate, s.duplicate ? 'warn' : 'mut',
+          'Ya están registrados, casi siempre porque el mismo movimiento sale en dos estados de cuenta. ' +
+          'Entran una sola vez.') +
       '</div>' +
       '<p class="sm mut">' + (s.sections && Object.keys(s.sections).length > 1
           ? 'Estado con <b>' + Object.keys(s.sections).length + ' cuentas</b>: ' +
@@ -93,7 +108,7 @@
 
     h += '<div class="imp-wrap"><table class="imp"><thead><tr>' +
          '<th><input type="checkbox" id="impAll" title="Marcar o desmarcar todo"></th>' +
-         '<th>Fecha</th><th>Comercio</th><th class="r">Monto</th><th>Cuenta</th><th>Categoría</th><th>Estado</th>' +
+         '<th>Fecha</th><th>Comercio</th><th class="r">Monto</th><th>Cuenta</th><th>Categoría</th><th>Qué es</th>' +
          '</tr></thead><tbody>';
 
     var lastMonth = '';
@@ -122,9 +137,9 @@
     return h;
   }
 
-  function tile(label, val, cls) {
+  function tile(label, val, cls, expl) {
     return '<div class="imp-tile"><div class="imp-tv ' + cls + '">' + val + '</div>' +
-           '<div class="imp-tl">' + esc(label) + '</div></div>';
+           '<div class="imp-tl">' + esc(label) + info(expl, 'Qué son los ' + label.toLowerCase()) + '</div></div>';
   }
 
   var API = { reviewPanel: reviewPanel, catOptions: catOptions, accOptions: accOptions, rowState: rowState, usarEstado: usarEstado };

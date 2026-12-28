@@ -327,3 +327,43 @@ encima, fuera de vista. Ahora sube al formulario con el campo del monto
 visible bajo el encabezado, y al guardar vuelve exactamente al renglón que
 estabas leyendo. En la computadora no se mueve nada, porque ahí el formulario
 ya está al lado.
+
+## Ronda 13 — 28-dic-2026 · segunda pasada de "que se entienda"
+
+**107. La lista del mes enseñaba un número que no significaba nada.** El
+encabezado decía *"15 registros · $5,229.36"*, y esa cifra era la suma de
+ingresos **y** gastos juntos: ni lo que entró ni lo que salió. Ahora son dos:
+*"15 movimientos · entró $3,055.81 · salió $2,173.55"*.
+
+**108. Nombres de contador en las casillas.** *"Gasto operativo real"* no le
+dice nada a nadie fuera de una contabilidad. Quedaron así, con la explicación
+larga detrás del icono **i**:
+
+| antes | ahora |
+|---|---|
+| Ingreso del mes | **Entró este mes** |
+| Gasto operativo real | **Gastado en vivir** |
+| Saldo real a hoy | **Te queda a hoy** |
+| Dudoso | **No es dinero ganado** |
+| Ingreso limpio | **Ingreso de verdad** |
+
+*Te queda a hoy* aclara en su icono lo que más se presta a confusión: **no es
+el saldo de tu cuenta en el banco**, solo cuenta lo de este mes.
+
+**109. "S3" en la lista de movimientos.** Era la semana del mes y no lo decía.
+Ahora pone *sem 3*, y el semáforo explica en su icono por qué las semanas van
+del 1 al 7, del 8 al 14 — y no de lunes a domingo.
+
+**110. Tres avisos seguidos diciendo lo mismo.** *"Falta el saldo de Apple
+Card"*, *"Falta el saldo de Credit First"*, *"Falta el saldo de Apple Card
+Anto"*: tres renglones idénticos en un muro de nueve avisos. Ahora es uno:
+*"Faltan 3 saldos por capturar: Apple Card, Credit First, Apple Card Anto"*,
+con lo que de verdad importa — que sin ellos la proyección y la fecha de
+salida salen optimistas. Con una sola pendiente vuelve el aviso detallado de
+esa deuda, con su nota completa.
+
+**111. El importador hablaba en su propio idioma.** *"Internos"* pasó a
+**Traspasos**, con su explicación; *"Interno · no es gasto"* a *"Traspaso
+entre tus cuentas · no entra"*; *"Duplicado"* a *"Ya lo tienes"*; y la columna
+*Estado* a **Qué es**, igual que en la tabla del mes. Las cinco casillas de
+arriba llevan ahora su icono **i**.

@@ -582,6 +582,64 @@ group('Cómo queda el mes: holgado, ajustado o no alcanza');
   ok(fila.verdict && fila.verdict.code === 'over', 'cada fila de la proyección trae su veredicto');
 })();
 
+group('Avisos: tres que dicen lo mismo son un muro, no tres avisos');
+(function () {
+  var st = S.emptyState();
+  st.transactions = [{ id: 'a', date: '2026-12-04', amount: 900, subId: '1.1', account: 'macu_checking' }];
+
+  function saldosQueFaltan() {
+    return E.alerts(st, '2026-12').filter(function (a) { return /Falta.*saldo|saldos por capturar/i.test(a.title); });
+  }
+
+  var sinNada = saldosQueFaltan();
+  ok(sinNada.length === 1, 'las deudas sin saldo se avisan en UN solo renglón', { avisos: sinNada.length });
+  ok(/Faltan \d+ saldos por capturar/.test(sinNada[0].title),
+     'que dice cuántas son', { got: sinNada[0].title });
+
+  /* Las nombra todas: juntarlas no puede costar saber cuáles son. Pendiente es
+     la que pide captura Y no tiene saldo de arranque en el catálogo. */
+  var pendientes = CFG.DEBTS.filter(function (d) { return d.needsInput && d.balance == null; });
+  ok(pendientes.length > 1, 'hay más de una deuda sin saldo en el catálogo', { n: pendientes.length });
+  pendientes.forEach(function (d) {
+    var corto = d.name.split('·')[0].trim();
+    ok(sinNada[0].text.indexOf(corto) >= 0, 'nombra a ' + corto, { texto: sinNada[0].text });
+  });
+
+  /* Y dice qué se pierde por no capturarlos, que es lo que importa. */
+  ok(/optimista/.test(sinNada[0].text), 'y advierte que la proyección sale optimista sin ellos');
+
+  /* Con una sola pendiente vuelve al aviso detallado de esa deuda. */
+  var faltaUna = pendientes[0];
+  st.debtOverrides = {};
+  pendientes.slice(1).forEach(function (d) { st.debtOverrides[d.id] = { balance: 100 }; });
+  var una = saldosQueFaltan();
+  ok(una.length === 1, 'con una sola pendiente sigue habiendo un aviso');
+  ok(una[0].title.indexOf(faltaUna.name) >= 0,
+     'y entonces sí lleva el nombre de esa deuda en el título', { got: una[0].title });
+
+  /* Capturadas todas, el aviso desaparece. */
+  pendientes.forEach(function (d) { st.debtOverrides[d.id] = { balance: 100 }; });
+  ok(saldosQueFaltan().length === 0, 'capturadas todas, el aviso se va');
+})();
+
+group('La lista del mes: entró y salió son dos números, no uno');
+(function () {
+  var st = S.emptyState();
+  st.transactions = [
+    { id: 'a', date: '2026-12-04', amount: 900, subId: '1.1', account: 'macu_checking' },
+    { id: 'b', date: '2026-12-06', amount: 140, subId: '3.1', account: 'macu_checking' },
+    { id: 'c', date: '2026-12-08', amount: 60,  subId: '4.1', account: 'macu_checking' }
+  ];
+  var ro = E.rollup(st, '2026-12');
+  var entro = ro.cats.filter(function (c) { return c.id === '1'; })[0].real;
+  var salio = ro.operating.real;
+  near(entro, 900, 0.01, 'lo que entró es 900');
+  near(salio, 200, 0.01, 'lo que salió es 200');
+  /* El encabezado de la lista sumaba los tres y enseñaba 1100, que no es ni lo
+     uno ni lo otro: ni entró 1100 ni salió 1100. */
+  ok(entro !== E.r2(entro + salio), 'sumar los dos da un número que no significa nada', { suma: E.r2(entro + salio) });
+})();
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));
