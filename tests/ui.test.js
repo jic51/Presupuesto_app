@@ -92,6 +92,30 @@ group('Hojas de estilo: ninguna variable inventada');
   ok(/z-index:\s*\d+/.test(bloque), 'y va por encima de lo demás');
 })();
 
+group('Las preguntas las hace la app, no el navegador');
+(function () {
+  /* confirm() del navegador sale con el nombre del sitio arriba, con sus
+     propios botones y sin nada de la app: parece un aviso de otra parte.
+     Solo puede quedar uno, el de respaldo para un navegador sin <dialog>. */
+  var usos = (app.match(/(?:^|[^.\w])confirm\s*\(/g) || []).length;
+  ok(usos === 1, 'solo queda el confirm de respaldo', { encontrados: usos });
+
+  var i = app.indexOf('function preguntar');
+  var fin = app.indexOf('function toast');
+  var helper = app.slice(i, fin);
+  ok(/confirm\s*\(texto\)/.test(helper), 'y ese está dentro de preguntar(), para navegadores sin <dialog>');
+
+  /* El foco empieza en Cancelar: si vienes dándole a Enter, no destruyes nada. */
+  ok(/no\.focus\(\)/.test(helper), 'el foco empieza en Cancelar, no en el botón que borra');
+  /* Escape y clic fuera cuentan como cancelar, nunca como aceptar. */
+  ok(/addEventListener\('close', nada\)/.test(helper), 'cerrar con Escape cancela');
+
+  var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  ['dlgAsk', 'askTitle', 'askText', 'askYes', 'askNo'].forEach(function (id) {
+    ok(html.indexOf('id="' + id + '"') >= 0, 'el diálogo trae su ' + id);
+  });
+})();
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));

@@ -193,6 +193,56 @@
   }
 
   /* ---------------- toast con deshacer ---------------- */
+  /* Preguntar sí o no con la cara de la app.
+     La ventana del navegador no se puede dar estilo: sale con el nombre del
+     sitio arriba, con sus propios botones, y parece un aviso de otra parte.
+     Esta es un <dialog> normal, así que se ve como todo lo demás.
+
+     Como no se puede detener la ejecución esperando, lo que sigue va en una
+     función: preguntar('...', function () { ...lo que pasa si dice que sí... }).
+     Si dice que no, no pasa nada, que es justo lo que quiere decir "cancelar". */
+  function preguntar(texto, alAceptar, opciones) {
+    var o = opciones || {};
+    var dlg = document.getElementById('dlgAsk');
+    if (!dlg || !dlg.showModal) {           /* navegador sin <dialog>: no se pierde la función */
+      if (confirm(texto)) alAceptar();
+      return;
+    }
+    var tit = document.getElementById('askTitle');
+    var cue = document.getElementById('askText');
+    var si  = document.getElementById('askYes');
+    var no  = document.getElementById('askNo');
+    tit.textContent = o.titulo || '¿Seguro?';
+    cue.textContent = texto;
+    si.textContent  = o.si || 'Sí, hazlo';
+    no.textContent  = o.no || 'Cancelar';
+    si.className    = 'btn ' + (o.peligro ? 'btn-danger' : 'btn-pri');
+
+    var listo = false;
+    function cerrar(acepta) {
+      if (listo) return;
+      listo = true;
+      si.removeEventListener('click', vale);
+      no.removeEventListener('click', nada);
+      dlg.removeEventListener('close', nada);
+      if (dlg.open) dlg.close();
+      /* En la cola, no aquí mismo: cerrar un <dialog> deja un evento "close"
+         pendiente, y si la respuesta abre otra pregunta —borrar todo pide dos—
+         ese evento llegaría a la nueva y la cerraría sola. */
+      var seguir = acepta ? alAceptar : o.alCancelar;
+      if (seguir) setTimeout(seguir, 0);
+    }
+    function vale() { cerrar(true); }
+    function nada() { cerrar(false); }
+
+    si.addEventListener('click', vale);
+    no.addEventListener('click', nada);
+    dlg.addEventListener('close', nada);   /* Escape y clic fuera también cancelan */
+    dlg.showModal();
+    /* El foco empieza en Cancelar: si vienes dándole a Enter, no destruyes nada. */
+    no.focus();
+  }
+
   function toast(msg, ms, undoFn) {
     /* Un <dialog> modal vive en la "capa superior" del navegador: NINGÚN
        z-index lo alcanza, así que un aviso de abajo queda tapado y parece que
@@ -355,12 +405,17 @@
         var msg = dups.length === 1
           ? 'Ya tienes un movimiento igual:\n\n' + det + '\n\nMismo día, mismo monto y la misma categoría.'
           : 'Ya tienes ' + dups.length + ' movimientos iguales. El primero:\n\n' + det;
-        if (!confirm(msg + '\n\n¿Lo guardo de todas formas?')) {
-          toast('No se guardó: ya lo tenías.');
-          return;
-        }
+        preguntar(msg, function () { guardar(tx, i); },
+                  { titulo: 'Esto ya lo tienes', si: 'Guardarlo igual', no: 'No guardarlo' });
+        return;
       }
     }
+    guardar(tx, i);
+  });
+
+  /* Guardar de verdad. Separado del formulario porque, cuando hay que
+     preguntar antes, esto ocurre después de que el usuario conteste. */
+  function guardar(tx, i) {
     var mk = E.monthKey(tx.date);
     /* Firma: quién lo capturó y cuándo. Sin esto, en un hogar de dos no se
        puede saber de quién es el movimiento ni cuál edición es la buena. */
@@ -394,7 +449,7 @@
       fila = fila && fila.closest('tr');
       if (fila) { fila.classList.add('editing'); setTimeout(function () { fila.classList.remove('editing'); }, 2500); }
     }
-  });
+  }
 
   /* Hover solo donde hay cursor de verdad: en el teléfono el "hover" se queda
      pegado después de tocar y la burbuja no se iría nunca. */
@@ -433,15 +488,16 @@
     if (t.id === 'fixTraspasos') {
       var pares = E.crossAccountPairs(state, active);
       if (!pares.length) { toast('Ya no queda ninguno.'); return; }
-      if (!confirm('Voy a pasar ' + pares.length + ' movimiento(s) a "1.10 Traspaso entre tus cuentas", ' +
-                   'para que dejen de contarse como dinero que ganaste.\n\n¿Lo hago?')) return;
-      var sello = new Date().toISOString();
-      pares.forEach(function (p) {
-        var ix = state.transactions.findIndex(function (x) { return x.id === p.entrada.id; });
-        if (ix >= 0) { state.transactions[ix].subId = '1.10'; state.transactions[ix].updatedAt = sello; }
-      });
-      persist(); render();
-      toast(pares.length + ' movimiento(s) ya no cuentan como ingreso.');
+      preguntar('Voy a pasar ' + pares.length + ' movimiento(s) a "1.10 Traspaso entre tus cuentas", ' +
+                'para que dejen de contarse como dinero que ganaste.', function () {
+        var sello = new Date().toISOString();
+        pares.forEach(function (p) {
+          var ix = state.transactions.findIndex(function (x) { return x.id === p.entrada.id; });
+          if (ix >= 0) { state.transactions[ix].subId = '1.10'; state.transactions[ix].updatedAt = sello; }
+        });
+        persist(); render();
+        toast(pares.length + ' movimiento(s) ya no cuentan como ingreso.');
+      }, { titulo: 'Marcar como traspaso', si: 'Sí, marcarlos' });
       return;
     }
     if (t.dataset.edit) {
@@ -476,8 +532,10 @@
       return;
     }
     if (t.id === 'mgReset') {
-      if (!confirm('Esto deshace todas las uniones de nombres que hiciste. ¿Seguir?')) return;
-      state.merchantAliases = {}; persist(); render(); toast('Uniones deshechas.');
+      preguntar('Esto deshace todas las uniones de nombres que hiciste. Los comercios vuelven a ' +
+                'contarse por separado.', function () {
+        state.merchantAliases = {}; persist(); render(); toast('Uniones deshechas.');
+      }, { titulo: 'Deshacer las uniones', si: 'Sí, deshacerlas', peligro: true });
       return;
     }
     if (t.dataset.quick) {
@@ -509,10 +567,12 @@
       var usada = state.transactions.some(function (x) { return x.account === idB; });
       if (usada) { toast('Esa cuenta tiene movimientos: ocúltala en vez de borrarla.', 8000); return; }
       var info = E.accountInfo(state, idB) || {};
-      if (!confirm('¿Eliminar la cuenta "' + (info.name || idB) + '"? No tiene movimientos.')) return;
-      state.customAccounts = (state.customAccounts || []).filter(function (a) { return a.id !== idB; });
-      delete state.accountOverrides[idB];
-      persist(); render(); toast('Cuenta eliminada.');
+      preguntar('La cuenta "' + (info.name || idB) + '" no tiene movimientos, así que no se pierde nada.',
+                function () {
+        state.customAccounts = (state.customAccounts || []).filter(function (a) { return a.id !== idB; });
+        delete state.accountOverrides[idB];
+        persist(); render(); toast('Cuenta eliminada.');
+      }, { titulo: 'Eliminar la cuenta', si: 'Sí, eliminarla', peligro: true });
       return;
     }
     if (t.id === 'accAgregar') {
@@ -532,9 +592,10 @@
     if (t.dataset.debt) { openDebtDialog(t.dataset.debt); return; }
     if (t.id === 'fCancel') { clearForm(); return; }
     if (t.id === 'capReset') {
-      if (!confirm('¿Volver a los topes sugeridos y borrar los que cambiaste?')) return;
-      state.planOverrides = { global: {}, months: {} };
-      persist(); render(); toast('Topes restaurados.');
+      preguntar('Vuelven los topes sugeridos y se borran los que cambiaste a mano.', function () {
+        state.planOverrides = { global: {}, months: {} };
+        persist(); render(); toast('Topes restaurados.');
+      }, { titulo: 'Restaurar los topes', si: 'Sí, restaurar', peligro: true });
       return;
     }
     if (t.id === 'btnPrev') { step(-1); return; }
@@ -604,13 +665,16 @@
       return;
     }
     if (t.dataset.quitar) {
-      if (!confirm('¿Quitar a ' + t.dataset.quitar + ' del hogar? Dejará de ver y de capturar aquí.')) return;
-      SY.quitarMiembro(t.dataset.quitar).then(function () { paintSync('Listo, ya no está en el hogar.'); }).catch(syncErr);
+      var aQuien = t.dataset.quitar;
+      preguntar(aQuien + ' dejará de ver y de capturar aquí.', function () {
+        SY.quitarMiembro(aQuien).then(function () { paintSync('Listo, ya no está en el hogar.'); }).catch(syncErr);
+      }, { titulo: 'Quitar del hogar', si: 'Sí, quitarlo', peligro: true });
       return;
     }
     if (t.id === 'hogarSalir') {
-      if (!confirm('Salir del hogar deja tus movimientos en este dispositivo, pero dejas de ver y de subir lo compartido. ¿Seguir?')) return;
-      SY.salirDelHogar().then(function () { paintSync('Saliste del hogar.'); });
+      preguntar('Tus movimientos se quedan en este dispositivo, pero dejas de ver y de subir lo compartido.',
+                function () { SY.salirDelHogar().then(function () { paintSync('Saliste del hogar.'); }); },
+                { titulo: 'Salir del hogar', si: 'Sí, salir', peligro: true });
       return;
     }
     if (t.id === 'copyHogar') { copyText((SY.hogarLocal() || {}).id || '', 'Código copiado: mándaselo y que lo pegue en su app, en Nube → Unirme.'); return; }
@@ -630,8 +694,11 @@
       return;
     }
     if (t.id === 'syncForget') {
-      if (!confirm('Esto deja de usar TU proyecto de Firebase en este dispositivo y vuelve al de la app. Tus movimientos no se tocan. ¿Seguir?')) return;
-      SY.setConfig(null); paintSync('Listo: este dispositivo vuelve al proyecto de la app.'); return;
+      preguntar('Este dispositivo deja de usar TU proyecto de Firebase y vuelve al de la app. ' +
+                'Tus movimientos no se tocan.', function () {
+        SY.setConfig(null); paintSync('Listo: este dispositivo vuelve al proyecto de la app.');
+      }, { titulo: 'Volver al proyecto de la app', si: 'Sí, volver' });
+      return;
     }
     if (t.id === 'syncIn')   { toast('Abriendo la ventana de Google…', 6000); SY.signIn().then(function () { paintSync(''); }).catch(syncErr); return; }
     if (t.id === 'syncOut')  { SY.signOut().then(function () { loginSynced = false; paintSync('Sesión cerrada. Tus datos siguen aquí.'); syncBadge(); }); return; }
@@ -649,8 +716,13 @@
     if (t.id === 'syncDown') { syncDown(); return; }
     if (t.id === 'dlgImpCancel') {
       document.getElementById('dlgImport').close(); impBatch = null;
-      if (impQueue.length && confirm('¿Cancelar también los ' + impQueue.length + ' archivo(s) que faltan?')) impQueue = [];
-      else if (impQueue.length) setTimeout(nextBankFile, 300);
+      if (impQueue.length) {
+        preguntar('Faltan ' + impQueue.length + ' archivo(s) por revisar.',
+                  function () { impQueue = []; },
+                  { titulo: 'Cancelar la importación', si: 'Cancelarlos todos',
+                    no: 'Seguir con el siguiente', peligro: true,
+                    alCancelar: function () { if (impQueue.length) setTimeout(nextBankFile, 300); } });
+      }
       return;
     }
     if (t.id === 'dlgImpOk') { commitBatch(); return; }
@@ -816,10 +888,11 @@
       try {
         if (kind === 'json') {
           var next = S.importJSON(String(fr.result));
-          if (!confirm('El respaldo trae ' + next.transactions.length + ' movimientos y REEMPLAZA lo que tienes ahora (' +
-                       state.transactions.length + '). ¿Continuar?')) return;
-          state = next; MONTHS = browsableMonths(); active = pickActiveMonth(); persist(); render();
-          toast('Respaldo importado: ' + state.transactions.length + ' movimientos.');
+          preguntar('El respaldo trae ' + next.transactions.length + ' movimientos y REEMPLAZA los ' +
+                    state.transactions.length + ' que tienes ahora en este navegador.', function () {
+            state = next; MONTHS = browsableMonths(); active = pickActiveMonth(); persist(); render();
+            toast('Respaldo importado: ' + state.transactions.length + ' movimientos.');
+          }, { titulo: 'Importar el respaldo', si: 'Sí, reemplazar', peligro: true });
         }
       } catch (e) {
         toast('No se pudo leer el archivo: ' + (e && e.message || e), 8000);
@@ -1324,11 +1397,12 @@
       var d = SY.decide(SY.metaOf(state, (state.settings || {}).updatedAt), r);
       var txt = d.why + '\n\nBajar REEMPLAZA lo que hay en este dispositivo (' +
                 state.transactions.length + ' movimientos) por los ' + r.count + ' de la nube. ¿Continuar?';
-      if (!confirm(txt)) return;
-      var next = S.importJSON(JSON.stringify(r.state));
-      state = next; MONTHS = browsableMonths(); active = pickActiveMonth(); persist(); render();
-      paintSync('');
-      toast('Bajados ' + state.transactions.length + ' movimientos de la nube.', 6000);
+      preguntar(txt, function () {
+        var next = S.importJSON(JSON.stringify(r.state));
+        state = next; MONTHS = browsableMonths(); active = pickActiveMonth(); persist(); render();
+        paintSync('');
+        toast('Bajados ' + state.transactions.length + ' movimientos de la nube.', 6000);
+      }, { titulo: 'Bajar de la nube', si: 'Sí, bajarlos', peligro: true });
     }).catch(syncErr);
   }
 
@@ -1354,10 +1428,14 @@
   }
 
   function wipe() {
-    if (!confirm('Esto borra TODOS tus movimientos y ajustes de este navegador. ¿Exportaste tu respaldo? Esta acción no se puede deshacer.')) return;
-    if (!confirm('Última confirmación: ¿borrar todo?')) return;
-    state = S.emptyState(); MONTHS = browsableMonths(); active = pickActiveMonth(); persist(); render();
-    toast('Todo borrado. Empiezas de cero.');
+    /* Dos preguntas, no una: esto no se puede deshacer. */
+    preguntar('Se borran TODOS tus movimientos y ajustes de este navegador. ¿Exportaste tu respaldo?',
+              function () {
+      preguntar('Última confirmación. Esto no se puede deshacer.', function () {
+        state = S.emptyState(); MONTHS = browsableMonths(); active = pickActiveMonth(); persist(); render();
+        toast('Todo borrado. Empiezas de cero.');
+      }, { titulo: 'Borrar todo', si: 'Sí, borrar todo', peligro: true });
+    }, { titulo: 'Borrar todo', si: 'Continuar', peligro: true });
   }
 
   /* ---------------- tema ---------------- */

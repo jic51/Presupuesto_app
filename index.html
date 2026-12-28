@@ -104,6 +104,17 @@
   </div>
 </dialog>
 
+<!-- Pregunta de sí o no, con la cara de la app. La ventana del navegador no
+     se puede dar estilo, sale con el nombre del sitio arriba y asusta. -->
+<dialog id="dlgAsk">
+  <div class="dh" id="askTitle">¿Seguro?</div>
+  <div class="db"><p id="askText" style="margin:0;white-space:pre-line"></p></div>
+  <div class="dz">
+    <button type="button" class="btn" id="askNo">Cancelar</button>
+    <button type="button" class="btn btn-pri" id="askYes">Sí, hazlo</button>
+  </div>
+</dialog>
+
 <dialog id="dlgHelp">
   <button type="button" class="dlg-x" data-cerrar="dlgHelp" aria-label="Cerrar" title="Cerrar">✕</button>
   <div class="dh">Cómo se usa, en 6 puntos</div>

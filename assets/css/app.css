@@ -401,3 +401,8 @@ details.rules .code { max-height: 220px; overflow: auto; margin: .5rem 0 0; }
    no uno encima del otro como el resto de los campos. */
 .fld.check label { display: flex; align-items: center; gap: .5rem; font-weight: 500; }
 .fld.check input[type="checkbox"] { width: 1.05rem; height: 1.05rem; flex: 0 0 auto; accent-color: var(--brand-2); }
+
+/* Botonera de un diálogo de pregunta: a la derecha, separada del cuerpo. */
+dialog .dz { display: flex; gap: .5rem; justify-content: flex-end; padding: .75rem 1rem;
+  border-top: 1px solid var(--grid); background: var(--surface-2); border-radius: 0 0 12px 12px; }
+dialog .dz .btn { padding: .5rem 1rem; }

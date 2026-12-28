@@ -458,3 +458,34 @@ de verdad: en un proyecto sin framework no hay nada que avise de un choque.
 **124. La casilla de devolución estaba sin estilo.** El cuadrito y su texto
 salían uno encima del otro, como el resto de los campos del formulario, que
 ponen la etiqueta arriba. Ahora van en la misma línea.
+
+## Ronda 18 — 28-dic-2026
+
+**125. Las preguntas las hacía el navegador.** `confirm()` sale con el nombre
+del sitio arriba —*"jic51.github.io says"*—, con los botones del sistema y sin
+nada de la app: parece un aviso de otra parte, y en un momento delicado
+("¿borro todo?") eso es justo lo contrario de lo que quieres.
+
+Ahora hay un `<dialog>` propio: mismo tipo de letra, mismos botones, mismo
+borde que el resto. Cada pregunta trae su título, su texto, y el botón de
+aceptar dice lo que va a hacer —*"Sí, marcarlos"*, *"Sí, eliminarla"*,
+*"Guardarlo igual"*— en vez de un "OK" que no dice nada. Lo que destruye sale
+en rojo.
+
+Doce preguntas convertidas: guardar un duplicado, marcar traspasos, deshacer
+uniones de nombres, eliminar una cuenta, restaurar topes, quitar a alguien del
+hogar, salir del hogar, volver al proyecto de la app, cancelar una importación,
+importar un respaldo, bajar de la nube y borrar todo.
+
+Tres detalles que no se ven pero importan:
+
+- **El foco empieza en Cancelar.** Si vienes dándole a Enter, no destruyes nada.
+- **Escape y el clic fuera cancelan**, nunca aceptan.
+- **La respuesta se ejecuta en la cola, no en el mismo instante.** Cerrar un
+  `<dialog>` deja un evento `close` pendiente; si la respuesta abre otra
+  pregunta —borrar todo pide dos— ese evento llegaría a la nueva y la cerraría
+  sola. Con un `setTimeout(…, 0)` la segunda pregunta sobrevive.
+
+Queda un `confirm()`, dentro de `preguntar()`, para un navegador sin `<dialog>`:
+mejor una ventana fea que perder la función. Una prueba falla si aparece
+cualquier otro.
