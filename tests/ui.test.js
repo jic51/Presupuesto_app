@@ -50,6 +50,40 @@ ok(/elegirCategoria\(t\.subId\)/.test(app),
 ok(/el\.id === 'fSub'\s*\)\s*\{\s*syncFuelBox\(\)/.test(app),
    'el change de la categoría sigue abriendo la caja de galones');
 
+group('Hojas de estilo: ninguna variable inventada');
+(function () {
+  /* La burbuja de información salió transparente e ilegible porque usaba
+     var(--card), var(--fg) y var(--line), que no existen en este proyecto.
+     El navegador no avisa: simplemente no pinta nada. Esto sí avisa. */
+  var css = fs.readFileSync(path.join(__dirname, '..', 'assets', 'css', 'app.css'), 'utf8');
+
+  var definidas = {};
+  (css.match(/--[a-z0-9-]+\s*:/g) || []).forEach(function (d) {
+    definidas[d.replace(/\s*:$/, '')] = true;
+  });
+
+  /* Algunas no están en el CSS porque las escribe el JavaScript al medir el
+     encabezado. Esas valen igual: lo que no vale es inventarse una. */
+  (app.match(/setProperty\(\s*['"](--[a-z0-9-]+)['"]/g) || []).forEach(function (d) {
+    definidas[d.replace(/.*['"](--[a-z0-9-]+)['"]/, '$1')] = true;
+  });
+
+  var usadas = {};
+  (css.match(/var\(\s*--[a-z0-9-]+/g) || []).forEach(function (u) {
+    usadas[u.replace(/^var\(\s*/, '')] = true;
+  });
+
+  var faltan = Object.keys(usadas).filter(function (v) { return !definidas[v]; });
+  ok(faltan.length === 0, 'toda variable que se usa está definida', { faltan: faltan });
+  ok(Object.keys(usadas).length > 10, 'y de verdad se leyeron las variables', { n: Object.keys(usadas).length });
+
+  /* La burbuja tiene que ser opaca: con fondo transparente el texto se lee
+     encima de los números y no se entiende nada. */
+  var bloque = css.slice(css.indexOf('.info-bubble {'), css.indexOf('.info-bubble[hidden]'));
+  ok(/background:\s*var\(--surface-1\)/.test(bloque), 'la burbuja tiene fondo sólido', { bloque: bloque.slice(0, 200) });
+  ok(/z-index:\s*\d+/.test(bloque), 'y va por encima de lo demás');
+})();
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));

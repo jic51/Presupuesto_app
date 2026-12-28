@@ -377,9 +377,9 @@ details.rules .code { max-height: 220px; overflow: auto; margin: .5rem 0 0; }
 
 .info-bubble {
   position: fixed; z-index: 70; max-width: min(19rem, calc(100vw - 1.5rem));
-  padding: .5rem .65rem; border: 1px solid var(--line); border-radius: .5rem;
-  background: var(--card); color: var(--fg);
-  box-shadow: 0 6px 22px rgba(0, 0, 0, .18);
+  padding: .55rem .7rem; border: 1px solid var(--grid); border-radius: var(--radius);
+  background: var(--surface-1); color: var(--ink-1);
+  box-shadow: 0 8px 26px rgba(11, 11, 11, .22);
   font-size: .78rem; line-height: 1.35; pointer-events: none;
 }
 .info-bubble[hidden] { display: none; }

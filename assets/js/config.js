@@ -147,7 +147,11 @@
       { id: '1.8', name: 'Efectivo depositado', hint: 'Efectivo que metiste al banco: normalmente ya lo contaste antes', kind: 'income',
         estado: { si: ['warn', 'Ojo: puede estar contado dos veces'], no: ['idle', '—'] } },
       { id: '1.9', name: 'Préstamo recibido (no es ingreso)', hint: 'El banco te presta: es deuda nueva, no dinero ganado', kind: 'income', notIncome: true,
-        estado: { si: ['over', 'Deuda nueva, no ganancia'], no: ['idle', '—'] } }
+        estado: { si: ['over', 'Deuda nueva, no ganancia'], no: ['idle', '—'] } },
+      /* Mover dinero de tu cuenta a tu otra cuenta no es ingreso: es el mismo
+         dinero cambiando de sitio. Contarlo infla lo que crees que ganas. */
+      { id: '1.10', name: 'Traspaso entre tus cuentas (no es ingreso)', hint: 'Lo que sacaste de una cuenta tuya y entró en otra: el mismo dinero, otro bolsillo', kind: 'income', notIncome: true,
+        estado: { si: ['idle', 'El mismo dinero, otro bolsillo'], no: ['idle', '—'] } }
     ]},
 
     { id: '2', title: 'VIVIENDA Y SERVICIOS', kind: 'fixed', items: [

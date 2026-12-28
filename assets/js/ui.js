@@ -119,7 +119,13 @@
     var icon = { danger: '!', warn: '▲', good: '★', info: 'i' };
     return '<div class="notes">' + list.map(function (a) {
       return '<div class="note ' + esc(a.level) + '"><span class="ic">' + esc(icon[a.level] || 'i') + '</span>' +
-             '<span><b>' + esc(a.title) + '</b><span class="sm mut">' + esc(a.text) + '</span></span></div>';
+             '<span><b>' + esc(a.title) + '</b><span class="sm mut">' + esc(a.text) + '</span>' +
+             /* Si el aviso sabe exactamente qué movimientos arreglar, el
+                botón los arregla: leerlo y no poder hacer nada cansa. */
+             (a.traspasos && a.traspasos.length
+               ? '<span class="sm" style="display:block;margin-top:.4rem"><button class="btn btn-sm" id="fixTraspasos">' +
+                 'Marcarlos como traspaso (' + a.traspasos.length + ')</button></span>' : '') +
+             '</span></div>';
     }).join('') + '</div>';
   }
 
@@ -209,6 +215,42 @@
       '<div class="row2"><button type="submit" class="btn btn-pri" style="justify-content:center">Guardar</button>' +
       '<button type="button" class="btn" id="fCancel" style="justify-content:center">Limpiar</button></div>' +
       '</form></div>';
+  }
+
+  /* ----------------------------------------------------------------
+     LO ÚLTIMO QUE CAPTURASTE
+     Ordenado por cuándo lo guardaste, no por la fecha del movimiento, y
+     sin filtrar por mes. Si guardaste algo con la fecha equivocada —o
+     creaste uno nuevo creyendo que editabas— en la lista del mes no
+     aparece y no hay forma de encontrarlo. Aquí es lo primero.
+     ---------------------------------------------------------------- */
+  function lastEntered(state, mKey) {
+    var ult = E.lastEntered(state, 15);
+    if (!ult.length) return '';
+    var hoy = E.todayISO();
+    var filas = ult.map(function (t) {
+      var it = CFG.itemsById[t.subId] || { name: '?', catId: '' };
+      var acc = E.accountInfo(state, t.account) || { short: t.account };
+      var mk = E.monthKey(t.date);
+      var cuando = t.createdAt ? String(t.createdAt).slice(0, 10) : '';
+      return '<tr' + (mk !== mKey ? ' class="now"' : '') + '>' +
+        '<td class="xs"><span class="b">' + esc(t.date) + '</span>' +
+          '<br><span class="mut">' + esc(E.monthLabel(mk)) + (mk !== mKey ? ' — otro mes' : '') + '</span></td>' +
+        '<td><span class="b">' + esc(t.merchant || '—') + '</span>' +
+          '<br><span class="xs mut">' + esc(t.subId + ' ' + it.name) + ' · ' + esc(acc.short) + '</span>' +
+          (cuando && cuando !== t.date ? '<br><span class="xs mut">capturado el ' + esc(cuando) + '</span>' : '') + '</td>' +
+        '<td class="num b ' + (it.catId === '1' ? 'pos' : '') + '">' + (it.catId === '1' ? '+' : '') + M(t.amount) + '</td>' +
+        '<td style="white-space:nowrap"><button class="btn btn-sm" data-edit="' + attr(t.id) + '" title="Abrir y corregir">✎</button> ' +
+          '<button class="btn btn-sm btn-danger" data-del="' + attr(t.id) + '" title="Borrar">✕</button></td></tr>';
+    }).join('');
+    var deOtroMes = ult.filter(function (t) { return E.monthKey(t.date) !== mKey; }).length;
+    return '<div class="card"><details class="rules"' + (deOtroMes ? ' open' : '') + '>' +
+      '<summary>Lo último que capturaste' + (deOtroMes ? ' · ' + deOtroMes + ' de otro mes' : '') + '</summary>' +
+      '<p class="sm mut" style="margin:.5rem 0 .4rem">Los 15 más recientes por orden de captura, de todos los meses. ' +
+      'Si guardaste algo con la fecha equivocada, aquí lo encuentras aunque no salga en la lista del mes.</p>' +
+      '<div class="tscroll" style="max-height:340px;overflow-y:auto"><table><thead><tr>' +
+      '<th>Fecha</th><th>Detalle</th><th class="num">Monto</th><th></th></tr></thead>' +
+      '<tbody>' + filas + '</tbody></table></div></details></div>';
   }
 
   /* ======================= LISTA DE MOVIMIENTOS ======================= */
@@ -481,7 +523,7 @@
   root.FinUI = {
     esc: esc, attr: attr, info: info, pct: pct, badge: badge, signed: signed, cls: cls, barCls: barCls,
     tiles: tiles, notes: notes, weekTraffic: weekTraffic, captureForm: captureForm,
-    txList: txList, monthBreakdown: monthBreakdown, reconcile: reconcile, merchants: merchants,
+    txList: txList, lastEntered: lastEntered, monthBreakdown: monthBreakdown, reconcile: reconcile, merchants: merchants,
     ownerPanel: ownerPanel, auditPanel: auditPanel,
     weekCap: weekCap
   };

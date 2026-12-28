@@ -707,6 +707,69 @@ group('Gasolina: una carga medida no es lo mismo que un gasto en gasolina');
      'y con el nombre del comercio ya agrupado');
 })();
 
+group('Mover dinero entre tus cuentas no es ganar dinero');
+(function () {
+  var st = S.emptyState();
+  st.transactions = [
+    /* El mismo dinero, dos renglones del banco: sale de la corriente, entra al ahorro. */
+    { id: 's', date: '2026-12-03', amount: 500, subId: '11.1', merchant: 'Transfer S01 TO S20', account: 'macu_checking', type: 'saving' },
+    { id: 'e', date: '2026-12-04', amount: 500, subId: '1.5',  merchant: 'Transfer S01 TO S20', account: 'macu_savings',  type: 'income' },
+    /* Un sueldo de verdad, del mismo monto, pero sin nada que salga: no es pareja. */
+    { id: 'p', date: '2026-12-10', amount: 500, subId: '1.1',  merchant: 'OX GLASS', account: 'macu_checking', type: 'income' }
+  ];
+
+  var pares = E.crossAccountPairs(st, '2026-12');
+  ok(pares.length === 1, 'encuentra la pareja y solo la pareja', { got: pares.length });
+  ok(pares[0].entrada.id === 'e' && pares[0].salida.id === 's', 'sabe cuál entró y cuál salió');
+  ok(pares[0].dias === 1, 'y a cuántos días de distancia', { got: pares[0].dias });
+
+  /* Lo que importa: mientras esté como ingreso, infla lo que crees que ganaste. */
+  var sucio = E.ingresoLimpio(st, '2026-12');
+  near(sucio, 1000, 0.01, 'contado como ingreso, el mes parece de $1,000');
+  st.transactions[1].subId = '1.10';
+  near(E.ingresoLimpio(st, '2026-12'), 500, 0.01, 'marcado como traspaso, el ingreso real es $500');
+
+  /* Y el aviso tiene que traer los ids, porque sin ellos el botón no puede arreglar nada. */
+  st.transactions[1].subId = '1.5';
+  var av = E.alerts(st, '2026-12').filter(function (a) { return a.traspasos; })[0];
+  ok(!!av, 'el mes avisa');
+  ok(av.traspasos.length === 1 && av.traspasos[0] === 'e', 'y dice exactamente cuál arreglar', { got: av.traspasos });
+  ok(/Débito Jose/.test(av.text) && /Ahorro/.test(av.text), 'nombrando las dos cuentas', { got: av.text });
+
+  /* Dos cosas distintas del mismo monto en la misma cuenta no son traspaso. */
+  var st2 = S.emptyState();
+  st2.transactions = [
+    { id: 'x', date: '2026-12-03', amount: 40, subId: '3.2', merchant: 'WALMART', account: 'macu_checking', type: 'expense' },
+    { id: 'y', date: '2026-12-03', amount: 40, subId: '1.5', merchant: 'REEMBOLSO', account: 'macu_checking', type: 'income' }
+  ];
+  ok(E.crossAccountPairs(st2, '2026-12').length === 0, 'dentro de la misma cuenta no inventa traspasos');
+})();
+
+group('Antes de guardar: ¿no lo tenías ya?');
+(function () {
+  var st = S.emptyState();
+  st.transactions = [{ id: '1', date: '2026-12-06', amount: 142.33, subId: '3.1', merchant: 'SAMS CLUB',
+                       account: 'macu_checking', imported: true, createdAt: '2026-12-07T10:00:00Z' }];
+
+  var igual = E.possibleDuplicates(st, { date: '2026-12-06', amount: 142.33, subId: '3.1', merchant: "Sam's Club", account: 'macu_checking' });
+  ok(igual.length === 1, 'mismo día, mismo monto y misma categoría: avisa');
+  ok(igual[0].imported === true, 'y dice que el que ya tenías vino del estado de cuenta');
+  ok(igual[0].mismoComercio === true, 'aunque el banco lo escribiera distinto');
+
+  ok(E.possibleDuplicates(st, { id: '1', date: '2026-12-06', amount: 142.33, subId: '3.1', merchant: 'SAMS CLUB' }).length === 0,
+     'pero un movimiento no es duplicado de sí mismo al corregirlo');
+  ok(E.possibleDuplicates(st, { date: '2026-12-06', amount: 142.33, subId: '4.1', merchant: 'SAMS CLUB' }).length === 0,
+     'ni lo es si la categoría es otra');
+  ok(E.possibleDuplicates(st, { date: '2026-12-07', amount: 142.33, subId: '3.1', merchant: 'SAMS CLUB' }).length === 0,
+     'ni si el día es otro');
+
+  /* Lo último capturado va por cuándo lo guardaste, no por la fecha del movimiento:
+     si guardaste con la fecha equivocada, en la lista del mes no aparece. */
+  st.transactions.push({ id: '2', date: '2025-01-01', amount: 9, subId: '3.4', merchant: 'ERROR DE FECHA',
+                         account: 'macu_checking', createdAt: '2026-12-28T10:00:00Z' });
+  ok(E.lastEntered(st, 5)[0].id === '2', 'el último capturado sale primero aunque su fecha sea vieja');
+})();
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));

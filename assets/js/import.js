@@ -176,8 +176,34 @@
       if (!cur) return;
       cur.description = clean(cur.main + ' ' + cur.extra.join(' '));
       delete cur.main; delete cur.extra;
+      montoEnElNombre(cur);
       rows.push(cur);
       cur = null;
+    }
+
+    /* El estado imprime "monto  saldo" al final del renglón. Cuando el patrón
+       de una sección se come solo el último número, el monto de verdad se
+       queda pegado al nombre del comercio y el saldo pasa por monto: así
+       sale "Deposit ACH Empresa Payroll Nombre - 100.00" con monto $450.00,
+       cuando el depósito fue de $100.00 y $450.00 era el saldo de la cuenta.
+       Aquí se detecta, se usa el número del nombre —que es la columna del
+       monto— y se marca para que lo verifique: una cifra mal leída es dinero
+       inventado, y eso no puede entrar callado. */
+    function pesos(n) {
+      return '$' + Number(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    }
+
+    function montoEnElNombre(r) {
+      var m = /[-–—]?\s*\$?((?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})\s*$/.exec(r.description || '');
+      if (!m) return;
+      var n = num(m[1]);
+      if (n == null || n === 0) return;
+      if (Math.abs(Math.abs(n) - Math.abs(r.amount)) <= 0.01) return;   /* es el mismo: nada raro */
+      r.description = clean(r.description.slice(0, m.index));
+      r.montoDescartado = Math.abs(r.amount);
+      r.amount = Math.abs(n);
+      r.avisoMonto = 'La línea traía dos números: uso ' + pesos(r.amount) + ' como monto y dejo fuera ' +
+                     pesos(r.montoDescartado) + ', que parece el saldo de la cuenta. Verifícalo.';
     }
 
     for (var i = 0; i < lines.length; i++) {
@@ -439,8 +465,12 @@
         account: cl.account,
         section: row.section || null,
         type: cl.type,
-        confidence: cl.confidence,
-        reason: cl.reason,
+        /* Un monto que hubo que rescatar del nombre nunca entra como seguro:
+           aunque la categoría esté clarísima, el número hay que mirarlo. */
+        confidence: row.avisoMonto ? Math.min(cl.confidence, 0.35) : cl.confidence,
+        reason: row.avisoMonto ? row.avisoMonto : cl.reason,
+        avisoMonto: row.avisoMonto || null,
+        montoDescartado: row.montoDescartado != null ? r2(row.montoDescartado) : null,
         internal: cl.internal,
         refund: cl.refund,
         duplicate: dupExisting || dupBatch,

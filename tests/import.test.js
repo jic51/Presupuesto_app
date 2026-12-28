@@ -4,6 +4,9 @@ var E   = require('../assets/js/engine.js');
 var C   = require('../assets/js/classify.js');
 var I   = require('../assets/js/import.js');
 var S   = require('../assets/js/storage.js');
+var UI  = require('../assets/js/ui-import.js');
+var fs  = require('fs');
+var path = require('path');
 
 var pass = 0, fail = 0;
 function group(n) { console.log('\n── ' + n); }
@@ -314,6 +317,41 @@ ok(m['WM SUPERCENT'].subId === '3.2', 'WM SUPERCENTER es Walmart');
 ok(m['TST*RESTAURA'].subId === '4.2', 'TST* es un restaurante cobrando por Toast');
 ok(m['UNIVSTORE - '].subId === '12.2', 'la librería universitaria entra en UNIVERSIDAD');
 ok(m['UNIVSTORE - '].confidence < 1,   'pero se marca para que tú digas si fue colegiatura o libros');
+
+group('Un monto mal leído es dinero inventado');
+(function () {
+  /* El caso real: en una sección de Visa cayó un renglón de cuenta corriente.
+     El patrón de la tarjeta se queda con el ÚLTIMO número del renglón, que
+     ahí era el saldo, y el monto de verdad quedó pegado al nombre:
+       "Deposit ACH Empresa Ejemplo Payroll Nombre - 100.00"  →  $450.00
+     Un depósito de $100 entró como $450: ingreso que nunca existió. */
+  var base = fs.readFileSync(path.join(__dirname, 'fixtures', 'macu-visa.txt'), 'utf8');
+  var mala = '02/19 Deposit ACH Empresa Ejemplo LLC Payroll Nombre De Prueba - 100.00 ................................ 450.00\n';
+  var corte = base.indexOf('02/05 Payment Transfer');
+  var texto = base.slice(0, corte) + mala + base.slice(corte);
+
+  var r = I.parseMACU(texto, {});
+  var fila = r.rows.filter(function (x) { return /Empresa Ejemplo/.test(x.description); })[0];
+  ok(!!fila, 'el renglón se lee');
+  ok(Math.abs(fila.amount - 100.00) < 0.01, 'el monto es el de la columna de monto, no el saldo', { got: fila.amount });
+  ok(Math.abs(fila.montoDescartado - 450.00) < 0.01, 'y dice cuál descartó', { got: fila.montoDescartado });
+  ok(!/761\.41/.test(fila.description), 'el número sale del nombre del comercio', { got: fila.description });
+  ok(/Empresa Ejemplo/.test(fila.description), 'pero el nombre se conserva', { got: fila.description });
+  ok(/450\.00/.test(fila.avisoMonto || ''), 'el aviso nombra las dos cifras', { got: fila.avisoMonto });
+
+  /* Y nunca puede entrar como seguro: el número hay que mirarlo. */
+  var lote = I.buildBatch(S.emptyState(), r, { fileAccount: 'macu_visa' });
+  var it = lote.items.filter(function (x) { return /Empresa Ejemplo/.test(x.description || ''); })[0];
+  ok(!!it, 'llega a la pantalla de revisión');
+  ok(it.confidence <= 0.35, 'con confianza baja, aunque la categoría esté clara', { got: it.confidence });
+  ok(it.avisoMonto && /Verif/.test(it.avisoMonto), 'y con el aviso a la vista', { got: it.avisoMonto });
+  ok(UI.rowState(it).txt === it.avisoMonto, 'que es lo que se lee en la columna "Qué es"');
+  ok(UI.rowState(it).cls === 'crit', 'marcado en rojo, antes que cualquier otra duda');
+
+  /* Lo normal no se toca: un renglón sano no pierde nada. */
+  var sano = r.rows.filter(function (x) { return /RESTAURANTE/.test(x.description); })[0];
+  ok(sano && sano.montoDescartado == null, 'un renglón normal no se toca', { got: sano && sano.description });
+})();
 
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');

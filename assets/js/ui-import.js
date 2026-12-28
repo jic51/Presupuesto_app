@@ -56,6 +56,9 @@
   function rowState(x) {
     if (x.internal)  return { cls: 'mut',      txt: 'Traspaso entre tus cuentas · no entra' };
     if (x.duplicate) return { cls: 'warn',     txt: 'Ya lo tienes · ' + x.dupReason };
+    /* Primero lo del monto: una categoría mal puesta se corrige en un clic,
+       un monto mal leído se queda mintiendo meses. */
+    if (x.avisoMonto) return { cls: 'crit',    txt: x.avisoMonto };
     if (!x.subId)    return { cls: 'crit',     txt: 'Dime qué es' };
     if (x.confidence < 0.6) return { cls: 'warn', txt: 'Revísalo: ' + x.reason };
     if (x.refund)    return { cls: 'good',     txt: 'Devolución' };

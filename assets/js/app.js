@@ -133,6 +133,7 @@
         U.weekTraffic(state, active) +
         '<div class="grid-2"><div>' + U.captureForm(state, active) + '</div><div>' +
         U.txList(state, active, drill, editId) + (drill ? '<div class="card"><button class="btn" id="clearDrill">Ver todos los movimientos del mes</button></div>' : '') +
+        U.lastEntered(state, active) +
         '</div></div>';
       fillQuickChips(); fillMerchantList(); syncFuelBox();
     } else if (tab === 'tMes') {
@@ -331,6 +332,26 @@
     var tx = readForm();
     if (!tx) return;
     var i = state.transactions.findIndex(function (x) { return x.id === tx.id; });
+
+    /* Antes de guardar uno nuevo: ¿ya está? Mismo día, mismo monto y la misma
+       categoría. No se bloquea, se pregunta: dos cafés de $4.50 el mismo día
+       sí existen, pero capturar dos veces el mismo cheque también. */
+    if (i < 0) {
+      var dups = E.possibleDuplicates(state, tx);
+      if (dups.length) {
+        var d = dups[0];
+        var det = E.monthLabel(E.monthKey(d.date)) + ' · ' + d.date.slice(5) + ' · ' + E.money(d.amount) +
+                  (d.merchant ? ' · ' + d.merchant : '') +
+                  (d.imported ? ' (vino de un estado de cuenta)' : '');
+        var msg = dups.length === 1
+          ? 'Ya tienes un movimiento igual:\n\n' + det + '\n\nMismo día, mismo monto y la misma categoría.'
+          : 'Ya tienes ' + dups.length + ' movimientos iguales. El primero:\n\n' + det;
+        if (!confirm(msg + '\n\n¿Lo guardo de todas formas?')) {
+          toast('No se guardó: ya lo tenías.');
+          return;
+        }
+      }
+    }
     var mk = E.monthKey(tx.date);
     /* Firma: quién lo capturó y cuándo. Sin esto, en un hogar de dos no se
        puede saber de quién es el movimiento ni cuál edición es la buena. */
@@ -400,9 +421,30 @@
       });
       return;
     }
+    if (t.id === 'fixTraspasos') {
+      var pares = E.crossAccountPairs(state, active);
+      if (!pares.length) { toast('Ya no queda ninguno.'); return; }
+      if (!confirm('Voy a pasar ' + pares.length + ' movimiento(s) a "1.10 Traspaso entre tus cuentas", ' +
+                   'para que dejen de contarse como dinero que ganaste.\n\n¿Lo hago?')) return;
+      var sello = new Date().toISOString();
+      pares.forEach(function (p) {
+        var ix = state.transactions.findIndex(function (x) { return x.id === p.entrada.id; });
+        if (ix >= 0) { state.transactions[ix].subId = '1.10'; state.transactions[ix].updatedAt = sello; }
+      });
+      persist(); render();
+      toast(pares.length + ' movimiento(s) ya no cuentan como ingreso.');
+      return;
+    }
     if (t.dataset.edit) {
       var tx = state.transactions.filter(function (x) { return x.id === t.dataset.edit; })[0];
-      if (tx) loadIntoForm(tx);
+      if (tx) {
+        /* Puede ser de otro mes: desde "lo último que capturaste" se abre
+           cualquiera. Sin esto el formulario cargaba el movimiento pero la
+           pantalla seguía en el mes de antes y no se veía dónde cayó. */
+        var mkE = E.monthKey(tx.date);
+        if (mkE !== active && MONTHS.indexOf(mkE) >= 0) active = mkE;
+        loadIntoForm(tx);
+      }
       return;
     }
     if (t.classList && t.classList.contains('info')) {

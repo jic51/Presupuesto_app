@@ -751,6 +751,75 @@
     };
   }
 
+  /* ¿Este movimiento ya está capturado?
+     Mismo día, mismo monto y la misma categoría es casi siempre el mismo
+     movimiento metido dos veces: pasa al corregir uno y guardarlo como nuevo,
+     y pasa al capturar a mano algo que ya entró por el estado de cuenta.
+     No se bloquea nada: se avisa y él decide, porque dos cafés de $4.50 el
+     mismo día sí existen. */
+  function possibleDuplicates(state, tx) {
+    if (!tx || !tx.date) return [];
+    var monto = Math.abs(Number(tx.amount) || 0);
+    if (!monto) return [];
+    return (state.transactions || []).filter(function (t) {
+      if (tx.id && t.id === tx.id) return false;          /* no es duplicado de sí mismo */
+      if (t.date !== tx.date) return false;
+      if (Math.abs(Math.abs(Number(t.amount) || 0) - monto) > 0.009) return false;
+      return t.subId === tx.subId;
+    }).map(function (t) {
+      return { id: t.id, date: t.date, amount: r2(t.amount), subId: t.subId,
+               merchant: t.merchant, account: t.account,
+               mismoComercio: canon(t.merchant) === canon(tx.merchant),
+               mismaCuenta: t.account === tx.account, imported: !!t.imported };
+    });
+  }
+
+  /* Un traspaso contado como ingreso.
+     Sacas $500 de la corriente y entran $500 en la de ahorro: son dos
+     renglones del banco, pero un solo movimiento de dinero. Si el que entra
+     quedó como ingreso, la app cree que ganaste $500 que no ganaste, y todo
+     lo que se calcula sobre el ingreso sale mal. Se buscan parejas del mismo
+     monto, en cuentas distintas, con pocos días de diferencia. */
+  function crossAccountPairs(state, mKey, dias) {
+    var tope = dias == null ? 3 : dias;
+    var txs = (state.transactions || []).filter(function (t) {
+      return !mKey || monthKey(t.date) === mKey;
+    });
+    var entradas = txs.filter(function (t) {
+      var it = CFG.itemsById[t.subId];
+      return it && it.catId === '1' && !it.notIncome;
+    });
+    var out = [];
+    entradas.forEach(function (e) {
+      txs.forEach(function (x) {
+        if (x.id === e.id) return;
+        var ix = CFG.itemsById[x.subId];
+        if (ix && ix.catId === '1') return;                 /* el otro lado tiene que salir */
+        if (x.account === e.account) return;                /* dentro de la misma cuenta no es traspaso */
+        if (Math.abs(Math.abs(x.amount) - Math.abs(e.amount)) > 0.009) return;
+        var d = Math.abs(dayDiff(e.date, x.date));
+        if (d > tope) return;
+        out.push({ entrada: e, salida: x, dias: d, monto: r2(e.amount) });
+      });
+    });
+    /* La pareja más cercana en el tiempo primero: es la más probable. */
+    return out.sort(function (a, b) { return a.dias - b.dias || b.monto - a.monto; });
+  }
+
+  function dayDiff(a, b) {
+    return Math.round((Date.parse(a + 'T00:00:00') - Date.parse(b + 'T00:00:00')) / 86400000);
+  }
+
+  /* Los últimos capturados, sin importar de qué mes sean. Si guardaste algo
+     con la fecha equivocada, en la lista del mes no aparece; aquí sí. */
+  function lastEntered(state, n) {
+    return (state.transactions || []).slice().sort(function (a, b) {
+      var ca = a.createdAt || '', cb = b.createdAt || '';
+      if (ca !== cb) return ca < cb ? 1 : -1;
+      return a.date < b.date ? 1 : -1;
+    }).slice(0, n || 15);
+  }
+
   function merchantReport(state, mKey, filter) {
     var txs = (state.transactions || []).filter(function (t) {
       if (monthKey(t.date) !== mKey || t.type !== 'expense') return false;
@@ -1046,6 +1115,29 @@
        o "manda el cheque extra a deuda" sobre algo que ya pasó solo estorba;
        lo que sí sirve es ver en qué se fue el dinero. */
     var esHistorico = monthDiff(CFG.PLAN.startMonth, mKey) < 0;
+
+    /* Esto va primero y va siempre, también en los meses de historia: un
+       traspaso contado como ingreso ensucia el ingreso del mes, y sobre el
+       ingreso se calcula todo lo demás. */
+    var pares = crossAccountPairs(state, mKey);
+    if (pares.length) {
+      var suma = r2(pares.reduce(function (a, p) { return a + p.monto; }, 0));
+      out.push({
+        level: 'warn',
+        title: pares.length === 1
+          ? 'Un movimiento de ' + money(pares[0].monto) + ' parece un traspaso, no un ingreso'
+          : pares.length + ' movimientos por ' + money(suma) + ' parecen traspasos, no ingresos',
+        text: pares.slice(0, 4).map(function (p) {
+          var ca = accountInfo(state, p.entrada.account) || { short: p.entrada.account };
+          var cb = accountInfo(state, p.salida.account)  || { short: p.salida.account };
+          return money(p.monto) + ' salió de ' + cb.short + ' y entró en ' + ca.short +
+                 (p.dias ? ' ' + p.dias + ' día' + (p.dias > 1 ? 's' : '') + ' después' : ' el mismo día');
+        }).join(' · ') + (pares.length > 4 ? ' · y ' + (pares.length - 4) + ' más' : '') +
+          '. Es el mismo dinero cambiando de bolsillo: contarlo como ingreso te hace creer que ganaste de más. ' +
+          'Cámbialos a "1.10 Traspaso entre tus cuentas" y el ingreso del mes queda limpio.',
+        traspasos: pares.map(function (p) { return p.entrada.id; })
+      });
+    }
     if (esHistorico) {
       out.push({ level: 'info', title: 'Mes histórico',
         text: 'Esto ya pasó: aquí solo ves en qué se fue el dinero (' + money(ro.operating.real) +
@@ -1187,7 +1279,9 @@
     apr: apr, minPay: minPay, isDebtActive: isDebtActive,
     fundMonthly: fundMonthly, fundsTotalMonthly: fundsTotalMonthly, fundsState: fundsState,
     rollup: rollup, ingresoLimpio: ingresoLimpio, cashflow: cashflow, amortize: amortize, whatIf: whatIf,
-    trailing: trailing, cutPlan: cutPlan, merchantReport: merchantReport, fuelReport: fuelReport,
+    trailing: trailing, cutPlan: cutPlan, merchantReport: merchantReport,
+    possibleDuplicates: possibleDuplicates, lastEntered: lastEntered,
+    crossAccountPairs: crossAccountPairs, fuelReport: fuelReport,
     householdDebt: householdDebt, cashPosition: cashPosition, ownerSplit: ownerSplit,
     accounts: accounts, accountInfo: accountInfo, accountGroups: accountGroups,
     audit: audit, alerts: alerts
