@@ -513,6 +513,10 @@
     var am = state.__amort;
     /* monthRange puede incluir meses anteriores al plan (estados de cuenta importados). */
     var months = monthRange && monthRange.length ? monthRange : E.monthList(CFG.PLAN.startMonth, CFG.PLAN.months);
+    /* Treinta y siete renglones de números sin un titular arriba no le dicen
+       nada a nadie. Mientras se arma la tabla se cuenta lo que importa. */
+    var resumen = { conPlan: 0, enPlan: 0, exceso: 0, pasadas: 0 };
+
     var rows = months.map(function (m) {
       var i = E.monthDiff(CFG.PLAN.startMonth, m);
       var ro = E.rollup(state, m);
@@ -520,6 +524,17 @@
       var r = am.schedule[i] || null;   /* null = mes histórico, sin proyección */
       var cat = function (id) { var c = ro.cats.filter(function (x) { return x.id === id; })[0]; return c || { planMax: 0, real: 0 }; };
       var has = ro.income.real > 0 || ro.operating.real > 0;
+      var pasadas = 0;
+      ro.cats.forEach(function (ca) {
+        if (['2','3','4','5','6','7','8','9'].indexOf(ca.id) < 0) return;
+        (ca.items || []).forEach(function (it) { if (it.real > it.plan.max + 0.009) pasadas++; });
+      });
+      if (has && r) {
+        resumen.conPlan++;
+        resumen.pasadas += pasadas;
+        if (ro.operating.real <= ro.operating.planMax) resumen.enPlan++;
+        else resumen.exceso = E.r2(resumen.exceso + (ro.operating.real - ro.operating.planMax));
+      }
       return '<tr class="' + (m === mKey ? 'now' : '') + '">' +
         '<td class="b"><button class="btn btn-sm" data-goto="' + attr(m) + '">' + esc(E.monthLabel(m)) + '</button>' +
           (cf.income.isFiveCheckMonth ? '<br><span class="xs pos">5 cheques</span>' : '') + '</td>' +
@@ -534,21 +549,48 @@
         '<td class="num pos">' + (r ? M(r.savings) : M(cat('11').real)) + '</td>' +
         '<td>' + (!has ? '<span class="badge b-idle">sin datos</span>'
                        : !r ? '<span class="badge b-idle">histórico</span>'
-                       : ro.operating.real <= ro.operating.planMax ? '<span class="badge b-ok">en plan</span>'
-                       : '<span class="badge b-over">pasado</span>') + '</td>' +
+                       : ro.operating.real <= ro.operating.planMax ? '<span class="badge b-ok">dentro del total</span>'
+                       : '<span class="badge b-over">pasaste el total</span>') +
+          /* El total puede cuadrar y aun así haber categorías disparadas: un
+             súper de $900 se compensa con un auto de $0 y el mes "cumple".
+             Decir solo "cumpliste" ahí sería mentir por omisión. */
+          (has && r && pasadas > 0 ? '<br><span class="xs mut">' + pasadas + ' categoría' +
+             (pasadas > 1 ? 's' : '') + ' por encima de su tope</span>' : '') + '</td>' +
         '</tr>';
     }).join('');
 
-    return '<div class="card"><h2>' + months.length + ' meses — plan contra real' +
-      U.info('Todos estos números se calculan con tus topes y tus días de pago reales: ninguno está escrito a mano.',
-             'De dónde salen estos números') +
+    var titular = resumen.conPlan === 0
+      ? 'Todavía no hay ningún mes del plan con movimientos capturados.'
+      : 'De los ' + resumen.conPlan + ' mes' + (resumen.conPlan > 1 ? 'es' : '') + ' del plan que ya tienes capturados, ' +
+        '<b>' + resumen.enPlan + '</b> cerraron dentro del gasto total planeado' +
+        (resumen.exceso > 0 ? ' y en los otros te pasaste por <b class="neg">' + M(resumen.exceso) + '</b> en total.' : '.') +
+        (resumen.pasadas > 0 ? ' Aun así hubo <b>' + resumen.pasadas + '</b> categoría' + (resumen.pasadas > 1 ? 's' : '') +
+         ' por encima de su tope: el total puede cuadrar porque una se compensa con otra.' : '');
+
+    return '<div class="card"><h2>' + months.length + ' meses — lo que planeaste contra lo que pasó' +
+      U.info('Todos estos números se calculan con tus topes y tus días de pago reales: ninguno está escrito a mano. ' +
+             'El plan arranca en ' + E.monthLabel(CFG.PLAN.startMonth) + '; lo de antes son estados de cuenta que ' +
+             'importaste, y ahí no hay plan contra qué comparar.', 'De dónde salen estos números') +
       ' <span class="mut sm">' + esc(E.monthLabel(months[0])) + ' a ' + esc(E.monthLabel(months[months.length - 1])) + '</span></h2>' +
 
+      '<p class="sm" style="margin:0 0 .5rem">' + titular + '</p>' +
+      /* Sin esta línea hay que adivinar qué es el número de arriba y qué el de
+         abajo. Dos números apilados sin nombre no son un dato, son un acertijo. */
+      '<p class="xs mut" style="margin:0 0 .7rem">En cada casilla: arriba en gris <b>lo que planeaste</b>, ' +
+      'abajo en negrita <b>lo que pasó de verdad</b>. Verde es que te sobró del tope; rojo, que te pasaste. ' +
+      'Toca el mes para abrirlo.</p>' +
+
       '<div class="tscroll" style="max-height:640px;overflow-y:auto"><table><thead><tr>' +
-      '<th>Mes</th><th class="num">Ingreso</th><th class="num">Vivienda</th><th class="num">Súper</th>' +
-      '<th class="num">Comer fuera</th><th class="num">Auto y resto</th><th class="num">Deuda</th>' +
-      '<th class="num">Deuda total</th><th class="num">Ahorro</th><th>Estado</th>' +
-      '</tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+      '<th>Mes</th><th class="num">Entró</th><th class="num">Casa</th><th class="num">Súper</th>' +
+      '<th class="num">Comer fuera</th><th class="num">Auto, salud y lo demás</th>' +
+      '<th class="num">Pagado a deuda</th>' +
+      '<th class="num">Deuda que queda</th><th class="num">Ahorro</th><th>Cómo quedó</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<p class="xs mut" style="margin:.6rem 0 0">' +
+      '<span class="badge b-ok">dentro del total</span> todo el gasto de vivir cupo en el tope general · ' +
+      '<span class="badge b-over">pasaste el total</span> lo rebasó · ' +
+      '<span class="badge b-idle">histórico</span> es anterior al plan, no hay nada que comparar · ' +
+      '<span class="badge b-idle">sin datos</span> no hay movimientos capturados.</p></div>';
 
     /* En un mes histórico no hay plan contra qué comparar: el plan arranca después.
        Mostrar una proyección sobre el pasado sería inventar una meta que nunca existió. */

@@ -406,3 +406,6 @@ details.rules .code { max-height: 220px; overflow: auto; margin: .5rem 0 0; }
 dialog .dz { display: flex; gap: .5rem; justify-content: flex-end; padding: .75rem 1rem;
   border-top: 1px solid var(--grid); background: var(--surface-2); border-radius: 0 0 12px 12px; }
 dialog .dz .btn { padding: .5rem 1rem; }
+
+/* El tope semanal, debajo de su barra: dato de apoyo, no titular. */
+.semanal { font-size: .68rem; color: var(--ink-2); margin-top: .15rem; line-height: 1.25; }

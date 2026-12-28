@@ -533,3 +533,39 @@ palabras: se paga el mínimo de todas, lo que sobra va completo a la de tasa
 más alta, y cuando esa cae su pago entero pasa a la siguiente — cada deuda que
 muere engorda el pago de la que sigue. Incluye por qué, en un empate de tasa,
 primero la tarjeta: su cupo se libera y eso ayuda al score.
+
+## Ronda 20 — 28-dic-2026 · el histórico y la tabla del mes
+
+**131. El tope semanal partía el renglón en tres.** La columna *Detalle* traía
+*"$30.00–$40.00/sem × 5"* y debajo *"2 mov."*: tres líneas de texto en una
+columna estrecha, al lado de un nombre y una barra que tenían sitio de sobra.
+
+El tope semanal se fue **debajo de la barra azul**, en letra pequeña: es un
+dato de apoyo, no un titular. La columna se quedó solo con el número de
+movimientos y pasó a llamarse **Movs.** Pedido suyo, y tenía razón.
+
+**132. El histórico eran 37 renglones de números sin una palabra.** Cada
+casilla trae dos cifras apiladas —el plan arriba en gris, lo real abajo en
+negrita— y en ningún lado se decía cuál era cuál. Dos números sin nombre no son
+un dato, son un acertijo.
+
+Ahora, encima de la tabla: un **titular** (*"De los 2 meses del plan que ya
+tienes capturados, 2 cerraron dentro del gasto total planeado"*) y una
+**leyenda** que dice qué es cada cifra y qué significa cada color. Debajo, la
+leyenda de los cuatro sellos.
+
+**133. "En plan" podía estar mintiendo.** El sello comparaba el gasto total
+contra el tope total, así que un súper de $900 contra un tope de $150 se
+compensaba con un auto en $0 y el mes salía *"en plan"*. Cierto en el total,
+falso en lo que importa.
+
+Ahora el sello dice **"dentro del total"** o **"pasaste el total"** —lo que de
+verdad mide— y debajo cuenta las categorías disparadas: *"2 categorías por
+encima de su tope"*. El titular lo explica: *"el total puede cuadrar porque una
+se compensa con otra"*.
+
+**134. Dos columnas se llamaban casi igual.** *Deuda* era el pago del mes y
+*Deuda total* el saldo que quedaba: el mismo nombre para dos cosas distintas.
+Ahora son **Pagado a deuda** y **Deuda que queda**. *Auto y resto* pasó a
+**Auto, salud y lo demás**, *Ingreso* a **Entró**, *Vivienda* a **Casa** y
+*Estado* a **Cómo quedó**, que es como se llama en la tabla del mes.

@@ -146,6 +146,37 @@ group('El simulador dice qué ganas, no solo números');
   ok(!/Extinción de la deuda/.test(plan), 'y el título ya no dice "extinción"');
 })();
 
+group('El histórico: 37 renglones de números necesitan un titular y una leyenda');
+(function () {
+  var plan = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'ui-plan.js'), 'utf8');
+  var hist = plan.slice(plan.indexOf('function historyPanel'));
+  var vivo = hist.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  /* Dos números apilados sin nombre no son un dato, son un acertijo. */
+  ok(/arriba en gris/.test(vivo) && /abajo en negrita/.test(vivo), 'dice qué es cada número de la casilla');
+  ok(/cerraron dentro del gasto total planeado/.test(vivo), 'y arriba hay un titular, no solo la tabla');
+
+  /* El total puede cuadrar con el súper disparado: un gasto compensa a otro.
+     Decir "cumpliste" ahí sería mentir por omisión. */
+  ok(!/>cumpliste</.test(vivo), 'el sello no dice "cumpliste" a secas');
+  ok(/dentro del total/.test(vivo), 'dice qué se cumplió: el total');
+  ok(/por encima de su tope/.test(vivo), 'y cuenta las categorías que se dispararon igual');
+  ok(/se compensa con otra/.test(vivo), 'explicando por qué puede pasar');
+
+  /* Los nombres de las columnas. "Deuda" y "Deuda total" eran el pago y el
+     saldo: el mismo nombre para dos cosas distintas. */
+  ok(/Pagado a deuda/.test(vivo) && /Deuda que queda/.test(vivo), 'el pago y el saldo tienen nombres distintos');
+  ok(!/<th class="num">Deuda<\/th>/.test(vivo), 'ya no hay una columna llamada solo "Deuda"');
+  ok(/Auto, salud y lo demás/.test(vivo), '"Auto y resto" dice qué es el resto');
+  ok(/Cómo quedó/.test(vivo), 'y la última columna se llama como en el resto de la app');
+
+  /* Cada sello de la tabla tiene que estar explicado abajo. */
+  ['dentro del total', 'pasaste el total', 'histórico', 'sin datos'].forEach(function (b) {
+    var leyenda = vivo.slice(vivo.indexOf('</tbody>'));
+    ok(leyenda.indexOf(b) >= 0, 'la leyenda explica "' + b + '"');
+  });
+})();
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));

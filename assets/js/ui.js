@@ -336,8 +336,11 @@
         rows.push('<tr class="sub"><td style="min-width:260px">' +
           '<span>' + esc(i.id + ' ' + i.name) + '</span>' + info(i.hint, 'Qué entra en ' + i.name) + fund +
           (i.plan.max > 0 ? '<div class="bar"><i class="' + barCls(i.real, i.plan.max, c.kind) + '" style="width:' + pct(i.real, i.plan.max) + '%"></i></div>' : '') +
+          /* El tope semanal va debajo de la barra, pequeño: es un dato de
+             apoyo, y en su propia columna partía el renglón en tres líneas. */
+          (wkTxt ? '<div class="semanal">' + esc(wkTxt) + '</div>' : '') +
           '</td>' +
-          '<td class="xs mut">' + esc(wkTxt) + (i.count ? '<br>' + i.count + ' mov.' : '') + '</td>' +
+          '<td class="xs mut num">' + (i.count ? i.count + ' mov.' : '') + '</td>' +
           '<td class="num">' + M(i.plan.min) + '</td><td class="num">' + M(i.plan.max) + '</td>' +
           '<td class="num cell-real">' + (i.real ? '<button class="btn btn-sm" data-drill="' + attr(i.id) + '">' + M(i.real) + '</button>' : M(0)) + '</td>' +
           '<td class="num ' + cls(d) + '">' + signed(d) + '</td>' +
@@ -354,7 +357,7 @@
     return '<div class="card"><h2>Plan contra real — ' + esc(E.monthLabelLong(mKey)) +
       '<span class="mut sm">' + ro.weeks + ' semanas · toca un monto real para ver los comercios</span></h2>' +
       '<div class="tscroll stickhead"><table><thead><tr>' +
-      '<th>Categoría / sub-ítem</th><th>Detalle</th><th class="num">Mín. plan</th><th class="num">Máx. plan</th>' +
+      '<th>Categoría / sub-ítem</th><th class="num">Movs.</th><th class="num">Mín. plan</th><th class="num">Máx. plan</th>' +
       '<th class="num">Real</th><th class="num">Diferencia</th><th>Cómo va</th>' +
       '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div></div>';
   }
