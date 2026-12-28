@@ -79,6 +79,14 @@ group('Hojas de estilo: ninguna variable inventada');
 
   /* La burbuja tiene que ser opaca: con fondo transparente el texto se lee
      encima de los números y no se entiende nada. */
+  /* El icono NO puede llamarse .info: los avisos ya usan class="note info"
+     para su nivel informativo, y la regla del icono se los comía —el aviso
+     entero quedaba de 17px, encogido detrás de las casillas. Un nombre de
+     clase nuevo tiene que ser nuevo de verdad. */
+  ok(!/^\.info\s*\{/m.test(css), 'ningún estilo se apodera de la clase .info, que ya era de los avisos');
+  ok(/^\.ayuda\s*\{/m.test(css), 'el icono usa su propia clase');
+  ok(/\.note\.info\s*\{/.test(css), 'y la de los avisos sigue en pie');
+
   var bloque = css.slice(css.indexOf('.info-bubble {'), css.indexOf('.info-bubble[hidden]'));
   ok(/background:\s*var\(--surface-1\)/.test(bloque), 'la burbuja tiene fondo sólido', { bloque: bloque.slice(0, 200) });
   ok(/z-index:\s*\d+/.test(bloque), 'y va por encima de lo demás');

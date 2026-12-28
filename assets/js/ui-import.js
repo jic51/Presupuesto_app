@@ -15,7 +15,7 @@
      archivo tiene que poder probarse en Node sin cargar la interfaz entera. */
   function info(texto, etiqueta) {
     if (!texto) return '';
-    return '<button type="button" class="info" data-info="' + esc(texto) + '"' +
+    return '<button type="button" class="ayuda" data-info="' + esc(texto) + '"' +
            ' aria-label="' + esc(etiqueta || 'Qué significa esto') + '">i</button>';
   }
 

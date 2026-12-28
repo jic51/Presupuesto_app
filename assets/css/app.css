@@ -364,7 +364,7 @@ details.rules .code { max-height: 220px; overflow: auto; margin: .5rem 0 0; }
    lo tocas en el teléfono. La burbuja vive pegada al <body>, no
    dentro de la tabla, porque dentro la cortaría el scroll.
    --------------------------------------------------------------- */
-.info {
+.ayuda {
   display: inline-flex; align-items: center; justify-content: center;
   width: 1.05rem; height: 1.05rem; margin-left: .3rem; padding: 0;
   border: 1px solid var(--grid); border-radius: 50%;
@@ -372,8 +372,8 @@ details.rules .code { max-height: 220px; overflow: auto; margin: .5rem 0 0; }
   font: 600 .66rem/1 ui-sans-serif, system-ui, sans-serif;
   cursor: pointer; vertical-align: middle; flex: none;
 }
-.info:hover, .info:focus-visible, .info.on { border-color: var(--brand-2); color: var(--brand-2); background: var(--surface-3); }
-.info:focus-visible { outline: 2px solid var(--brand-2); outline-offset: 1px; }
+.ayuda:hover, .ayuda:focus-visible, .ayuda.on { border-color: var(--brand-2); color: var(--brand-2); background: var(--surface-3); }
+.ayuda:focus-visible { outline: 2px solid var(--brand-2); outline-offset: 1px; }
 
 .info-bubble {
   position: fixed; z-index: 70; max-width: min(19rem, calc(100vw - 1.5rem));
@@ -396,3 +396,8 @@ details.rules .code { max-height: 220px; overflow: auto; margin: .5rem 0 0; }
 .dlg-x:hover { background: var(--surface-3); color: var(--ink-1); }
 .dlg-x:focus-visible { outline: 2px solid var(--brand-2); outline-offset: 1px; }
 .dh { padding-right: 2.4rem; }
+
+/* Casilla dentro del formulario: la etiqueta y el cuadrito en la misma línea,
+   no uno encima del otro como el resto de los campos. */
+.fld.check label { display: flex; align-items: center; gap: .5rem; font-weight: 500; }
+.fld.check input[type="checkbox"] { width: 1.05rem; height: 1.05rem; flex: 0 0 auto; accent-color: var(--brand-2); }

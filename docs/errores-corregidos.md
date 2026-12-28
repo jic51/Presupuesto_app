@@ -432,3 +432,29 @@ estar disponible solo. En la lista sale con su insignia *devolución*.
 
 Un negativo en una categoría de ingreso no significa nada, así que ahí se
 endereza al guardar.
+
+## Ronda 17 — 28-dic-2026
+
+**123. El texto que no estaba dentro de ningún sitio.** En un mes histórico, el
+aviso *"Mes histórico — Esto ya pasó: aquí solo ves en qué se fue el dinero…"*
+salía desarmado: una columna de letras de 17 píxeles de ancho, pegada al borde
+izquierdo y medio tapada por las casillas de arriba.
+
+La causa es de las que dan rabia: el icono de ayuda que se añadió en la ronda
+13 se llamaba `.info`. Los avisos ya usaban `class="note info"` para su nivel
+informativo desde mucho antes. El aviso casaba con las dos reglas, así que se
+quedaba con el tamaño del **iconito redondo**: 17 píxeles. Ningún error en la
+consola, ninguna prueba en rojo; solo un aviso aplastado que parecía texto
+suelto.
+
+El icono ahora se llama `.ayuda`, que no choca con nada. Verificado: el aviso
+pasó de 17 px a los 1068 px de su tarjeta en escritorio y a 371 px en el
+teléfono.
+
+Y una prueba nueva **falla si algún estilo vuelve a apoderarse de `.info`**,
+porque esa clase ya tenía dueño. Un nombre de clase nuevo tiene que ser nuevo
+de verdad: en un proyecto sin framework no hay nada que avise de un choque.
+
+**124. La casilla de devolución estaba sin estilo.** El cuadrito y su texto
+salían uno encima del otro, como el resto de los campos del formulario, que
+ponen la etiqueta arriba. Ahora van en la misma línea.

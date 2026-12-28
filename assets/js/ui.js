@@ -19,7 +19,7 @@
      de estar llena de letra chica que nadie lee dos veces. */
   function info(texto, etiqueta) {
     if (!texto) return '';
-    return '<button type="button" class="info" data-info="' + attr(texto) + '"' +
+    return '<button type="button" class="ayuda" data-info="' + attr(texto) + '"' +
            ' aria-label="' + attr(etiqueta || 'Qué significa esto') + '">i</button>';
   }
   function pct(a, b) { return b > 0 ? Math.min(100, (a / b) * 100) : (a > 0 ? 100 : 0); }

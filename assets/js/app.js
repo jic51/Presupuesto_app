@@ -400,11 +400,11 @@
      pegado después de tocar y la burbuja no se iría nunca. */
   if (window.matchMedia && window.matchMedia('(hover: hover)').matches) {
     document.addEventListener('mouseover', function (ev) {
-      var b = ev.target.closest && ev.target.closest('.info');
+      var b = ev.target.closest && ev.target.closest('.ayuda');
       if (b) mostrarInfo(b);
     });
     document.addEventListener('mouseout', function (ev) {
-      var b = ev.target.closest && ev.target.closest('.info');
+      var b = ev.target.closest && ev.target.closest('.ayuda');
       if (b && infoActivo === b) ocultarInfo();
     });
   }
@@ -456,7 +456,7 @@
       }
       return;
     }
-    if (t.classList && t.classList.contains('info')) {
+    if (t.classList && t.classList.contains('ayuda')) {
       if (infoActivo === t) ocultarInfo(); else mostrarInfo(t);
       return;
     }
