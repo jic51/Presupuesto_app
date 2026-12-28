@@ -148,7 +148,13 @@
           (bal && bal.isSnapshot ? ' · saldo real de ' + esc(E.monthLabel(bal.from)) : ' · saldo de arranque') +
           (hr.change ? '<br>' + (hr.change > 0 ? '<b class="neg">subió ' + M(hr.change) : '<b class="pos">bajó ' + M(-hr.change)) + ' contra el mes pasado</b>' : '') +
           (payoff ? '<br><b class="pos">se liquida en ' + esc(E.monthLabel(payoff)) + '</b>' : '') + '</div>' +
-        '<div style="margin-top:.5rem"><button class="btn btn-sm" data-debt="' + attr(d.id) + '">Capturar saldo real</button></div>' +
+        '<div style="margin-top:.5rem"><button class="btn btn-sm" data-debt="' + attr(d.id) + '">Capturar saldo real</button>' +
+          /* Si la deuda no existe, decirlo tiene que ser tan fácil como
+             capturarla. Mientras la app la dé por viva reserva su mínimo cada
+             mes y deja la proyección en "optimista" para siempre. */
+          (d.needsInput ? ' <button class="btn btn-sm" data-nodebt="' + attr(d.id) + '" ' +
+             'title="Quítala del plan: no reserva su mínimo ni la cuenta como pendiente">No tengo esta deuda</button>' : '') +
+          '</div>' +
         (d.needsInput && (unknown || ap == null) ? '<div class="xs mut" style="margin-top:.4rem">' + esc(d.note) + '</div>' : '') +
         '</div>';
     }).join('');
@@ -324,23 +330,68 @@
 
   /* ===================== PESTAÑA PLAN Y RECORTES ===================== */
   function planPanel(state, mKey) {
-    var cp = E.cutPlan(state, mKey, 3);
+    var cp = E.recortes(state, mKey, 6);
     var funds = E.fundsState(state, mKey);
     var cf = E.cashflow(state, mKey);
 
-    var cut = cp.rows.length
-      ? '<div class="tscroll"><table><thead><tr><th>De dónde sacar</th><th class="num">Promedio real</th><th class="num">Tu tope</th><th class="num">Recuperable al mes</th></tr></thead><tbody>' +
-        cp.rows.map(function (r) {
-          return '<tr><td>' + esc(r.name) + '<br><span class="xs mut">' + esc(r.catTitle) + (r.hint ? ' · ' + esc(r.hint) : '') + '</span></td>' +
-            '<td class="num">' + M(r.avg) + ' <span class="xs mut">/' + esc(r.unit) + '</span></td><td class="num">' + M(r.cap) + ' <span class="xs mut">/' + esc(r.unit) + '</span></td>' +
-            '<td class="num b pos">' + M(r.recoverable) + '</td></tr>';
+    var SELLO = {
+      irreal:  ['b-over', 'el tope no es real'],
+      sobra:   ['b-ok',   'te sobra'],
+      recorte: ['b-warn', 'se puede bajar'],
+      firme:   ['b-idle', 'ya está ajustado']
+    };
+
+    /* Las que se pueden bajar van arriba y con el número que de verdad se
+       puede: el de tu mejor mes, no el de un tope que nunca cumpliste. */
+    var conAhorro = cp.rows.filter(function (r) { return r.ahorro > 0 || r.sobra > 0; });
+    var sugerencias = cp.rows.filter(function (r) { return r.sugerencia; });
+
+    var cut = conAhorro.length
+      ? '<div class="tscroll"><table><thead><tr>' +
+        '<th>En qué</th><th class="num">Gastas al mes</th>' +
+        '<th class="num">Tu mejor mes</th><th class="num">Si lo repites</th><th>Qué pasa aquí</th>' +
+        '</tr></thead><tbody>' +
+        conAhorro.map(function (r) {
+          var sello = SELLO[r.veredicto] || SELLO.firme;
+          return '<tr><td>' + esc(r.name) +
+            '<br><span class="xs mut">' + esc(r.catTitle) + '</span></td>' +
+            '<td class="num b">' + M(r.avgMes) + '<br><span class="xs mut">tope ' + M(r.capMes) + '</span></td>' +
+            '<td class="num">' + (r.mejor != null
+                ? M(r.mejor) + '<br><span class="xs mut">' + esc(E.monthLabel(r.mejorMes)) + '</span>'
+                : '<span class="mut">—</span>') + '</td>' +
+            '<td class="num b pos">' + (r.ahorro > 0 ? M(r.ahorro) : (r.sobra > 0 ? M(r.sobra) + '<br><span class="xs mut">ya libre</span>' : '—')) + '</td>' +
+            '<td><span class="badge ' + sello[0] + '">' + esc(sello[1]) + '</span></td></tr>';
         }).join('') +
-        '<tr class="tot"><td>TOTAL RECUPERABLE AL MES</td><td></td><td></td><td class="num b pos">' + M(cp.totalRecoverable) + '</td></tr>' +
+        '<tr class="tot"><td>AL MES, SIN DEJAR DE VIVIR</td><td></td><td></td>' +
+        '<td class="num b pos">' + M(cp.total) + '</td><td></td></tr>' +
         '</tbody></table></div>' +
-        (cp.impact && cp.impact.monthsSaved ? '<p class="sm" style="margin-top:.6rem">Si recortas esos <b>' + M(cp.totalRecoverable) +
-          '/mes</b> y los mandas a deuda, sales <b class="pos">' + cp.impact.monthsSaved + ' meses antes</b> y ahorras <b class="pos">' +
-          M(cp.impact.interestSaved) + '</b> de interés.</p>' : '')
-      : '<div class="empty">Con los últimos 3 meses registrados no hay categorías por encima de su tope. Captura más movimientos y aquí aparecerá de dónde recortar.</div>';
+        (cp.impacto && cp.impacto.monthsSaved
+          ? '<p class="sm" style="margin-top:.6rem">Si juntas esos <b>' + M(cp.total) + '/mes</b> y los mandas a deuda, ' +
+            'sales <b class="pos">' + cp.impacto.monthsSaved + ' mes' + (cp.impacto.monthsSaved > 1 ? 'es' : '') +
+            ' antes</b> y te ahorras <b class="pos">' + M(cp.impacto.interestSaved) + '</b> de interés.</p>'
+          : '')
+      : '<div class="empty">Todavía no hay suficientes meses capturados para comparar. ' +
+        'Con dos meses de movimientos en una categoría ya te puedo decir cuál fue tu mejor mes.</div>';
+
+    /* Lo que él pidió: qué tope cambiar y a cuánto, según sus propios datos. */
+    var ajustes = sugerencias.length
+      ? '<div class="card"><h2>Topes que no cuadran con tu realidad' +
+        U.info('Un tope que nunca cumples no te avisa de nada: te acostumbras a verlo en rojo y dejas de mirarlo. ' +
+               'Y un tope muy alto aparta dinero que podrías estar mandando a la deuda hoy. ' +
+               'Estas cuentas salen de tus últimos meses capturados, no de una regla general.',
+               'Por qué hay que ajustar un tope') +
+        '<span class="mut sm">' + sugerencias.length + ' por revisar</span></h2>' +
+        '<div class="tscroll"><table><tbody>' +
+        sugerencias.map(function (r) {
+          var sello = SELLO[r.veredicto] || SELLO.firme;
+          return '<tr><td style="width:30%"><b>' + esc(r.id + ' ' + r.name) + '</b>' +
+            '<br><span class="badge ' + sello[0] + '">' + esc(sello[1]) + '</span></td>' +
+            '<td class="sm">' + esc(r.sugerencia) + '</td></tr>';
+        }).join('') +
+        '</tbody></table></div>' +
+        '<p class="xs mut" style="margin:.6rem 0 0">Los topes se cambian abajo, en <b>Topes por categoría</b>. ' +
+        'Nada de esto se aplica solo: son cuentas, las decides tú.</p></div>'
+      : '';
 
     var fundRows = funds.map(function (f) {
       return '<tr><td>' + esc(f.name) + U.info(f.hint, 'Para qué es el fondo ' + f.name) + '</td>' +
@@ -367,7 +418,17 @@
     });
 
     return '<div class="card"><h2>De dónde sacar para pagar más rápido' +
-      '<span class="mut sm">promedio real de los 3 meses anteriores contra tu tope</span></h2>' + cut + '</div>' +
+      U.info('Esto NO dice "deja de comer y ahorras $500". Dice: en estos ' + cp.meses.length + ' meses hubo uno ' +
+             'en que gastaste menos en cada cosa, y la diferencia entre tu promedio y ESE mes es lo que puedes ' +
+             'juntar sin inventar nada, porque ya lo hiciste una vez. Lo que dice "te sobra" es dinero que tienes ' +
+             'apartado en un tope y nunca usas: ese está libre desde hoy.',
+             'Qué significa cada número') +
+      '<span class="mut sm">tus últimos ' + cp.meses.length + ' meses capturados</span></h2>' +
+      '<p class="xs mut" style="margin:0 0 .7rem"><b>Gastas al mes</b> es tu promedio de verdad. ' +
+      '<b>Tu mejor mes</b> es el mes real en que menos gastaste ahí. ' +
+      '<b>Si lo repites</b> es la diferencia entre los dos: lo que te queda al mes si vuelves a ese nivel. ' +
+      'No es dejar de gastar, es gastar como tu mejor mes.</p>' + cut + '</div>' +
+      ajustes +
 
       '<div class="card"><h2>Fondos de reserva' +
       U.info('Aportas un poco cada mes. Cuando llega el gasto (un cambio de aceite, las placas, una llanta) lo registras ' +

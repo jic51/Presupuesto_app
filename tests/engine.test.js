@@ -815,6 +815,113 @@ group('El ingreso del mes se lee de arriba abajo, por fecha');
   ok(r0.amount === 2000, 'y si cayeron el mismo día, primero el mayor', { got: r0.amount });
 })();
 
+group('Deudas que no existen');
+(function () {
+  var st = S.emptyState();
+  var antes = E.debtsActivas(st).length;
+  ok(antes === CFG.DEBTS.length, 'de entrada cuentan todas');
+
+  /* El catálogo trae tarjetas vistas en los estados de cuenta que resultaron
+     no ser deudas. Mientras la app las dé por vivas reserva su mínimo cada
+     mes y deja la proyección en "optimista" para siempre. */
+  st.debtOverrides = { apple_card: { noLaTengo: true }, cfna: { noLaTengo: true } };
+  ok(E.debtDescartada(st, 'apple_card'), 'la que él descarta queda descartada');
+  ok(!E.debtDescartada(st, 'visa_macu'), 'y las demás siguen igual');
+  ok(E.debtsActivas(st).length === antes - 2, 'salen de la lista', { quedan: E.debtsActivas(st).length });
+  ok(!E.isDebtActive(st, 'apple_card', '2026-12'), 'y dejan de estar activas aunque no tengan saldo');
+
+  /* Lo que de verdad importa: su mínimo deja de apartarse del mes. */
+  var limpio = S.emptyState();
+  var conTodas = E.cashflow(limpio, '2026-12').plan.debtMin;
+  var sinEsas = E.cashflow(st, '2026-12').plan.debtMin;
+  ok(sinEsas < conTodas, 'su mínimo deja de apartarse cada mes', { antes: conTodas, ahora: sinEsas });
+
+  /* Y el aviso de "faltan saldos" deja de nombrarlas. */
+  var av = E.alerts(st, '2026-12').filter(function (a) { return /saldo/i.test(a.title || ''); });
+  ok(!av.some(function (a) { return /Apple Card ·|Credit First/.test(a.text || ''); }),
+     'el aviso de saldos ya no las nombra', { avisos: av.map(function (a) { return a.title; }) });
+})();
+
+group('De dónde sacar: tu mejor mes, no un tope inventado');
+(function () {
+  var st = S.emptyState();
+  function gasto(mes, monto, sub) {
+    st.transactions.push({ id: mes + sub, date: '2026-' + mes + '-10', amount: monto, subId: sub,
+                           merchant: 'X', account: 'macu_checking', type: 'expense' });
+  }
+  /* Súper: siempre muy por encima del tope, pero con un mes claramente mejor. */
+  [['07', 600], ['08', 560], ['09', 640], ['10', 520], ['11', 610]].forEach(function (m) { gasto(m[0], m[1], '3.1'); });
+  /* Café: siempre por debajo de su tope. */
+  [['07', 18], ['08', 22], ['09', 15], ['10', 20], ['11', 19]].forEach(function (m) { gasto(m[0], m[1], '4.4'); });
+
+  var r = E.recortes(st, '2026-12', 6);
+  var sup = r.rows.filter(function (x) { return x.id === '3.1'; })[0];
+  var caf = r.rows.filter(function (x) { return x.id === '4.4'; })[0];
+
+  /* El número que se promete tiene que ser uno que YA hizo. */
+  ok(sup.mejor === 520, 'el mejor mes es un mes real suyo', { got: sup.mejor });
+  ok(sup.mejorMes === '2026-10', 'y se dice cuál fue, para que pueda comprobarlo');
+  near(sup.ahorro, sup.avgMes - 520, 0.01, 'lo alcanzable es promedio menos mejor mes');
+  ok(sup.ahorro < sup.avgMes - sup.capMes, 'y es MENOS que lo que prometía el tope: eso era un deseo',
+     { alcanzable: sup.ahorro, prometido: E.r2(sup.avgMes - sup.capMes) });
+
+  /* Un tope que ni en su mejor mes se cumple no avisa de nada: hay que decirlo. */
+  ok(sup.veredicto === 'irreal', 'un tope inalcanzable se marca como tal');
+  ok(/Sube el tope/.test(sup.sugerencia), 'y se propone subirlo', { got: sup.sugerencia });
+
+  /* Y al revés: un tope que nunca usas aparta dinero que ya está libre. */
+  ok(caf.veredicto === 'sobra', 'un tope de sobra también se marca');
+  near(caf.sobra, caf.capMes - caf.avgMes, 0.01, 'lo que sobra es tope menos lo que gastas');
+  ok(/Baja el tope/.test(caf.sugerencia), 'y se propone bajarlo y mandar la diferencia a deuda');
+
+  /* Un mes sin capturar no es un mes sin gastar: promediar contra él miente. */
+  var solo = S.emptyState();
+  solo.transactions = [{ id: 'a', date: '2026-11-10', amount: 600, subId: '3.1', merchant: 'X',
+                         account: 'macu_checking', type: 'expense' }];
+  var r2b = E.recortes(solo, '2026-12', 6);
+  var s2 = r2b.rows.filter(function (x) { return x.id === '3.1'; })[0];
+  near(s2.avgMes, 600, 0.01, 'con un solo mes capturado, el promedio es ese mes', { got: s2.avgMes });
+  ok(s2.mejor === null, 'y sin con qué comparar no se inventa un mejor mes');
+  ok(s2.ahorro === 0, 'ni se promete un ahorro');
+})();
+
+group('Cómo te fue este mes: las cuatro cifras y si cubriste la tarjeta');
+(function () {
+  var st = S.emptyState();
+  function t(fecha, monto, sub, cuenta, tipo) {
+    st.transactions.push({ id: fecha + sub + monto, date: fecha, amount: monto, subId: sub,
+                           merchant: 'X', account: cuenta || 'macu_checking', type: tipo || 'expense' });
+  }
+  t('2026-12-03', 1800, '1.1', null, 'income');
+  t('2026-12-17', 1800, '1.1', null, 'income');
+  t('2026-12-05', 1215, '2.1');
+  t('2026-12-06', 300, '3.1', 'macu_visa');
+  t('2026-12-08', 200, '4.1', 'macu_visa');
+  t('2026-12-20', 150, '10.1', null, 'debt');
+  t('2026-12-22', 100, '11.1', null, 'saving');
+
+  var r = E.resumenMes(st, '2026-12');
+  near(r.entro, 3600, 0.01, 'entró');
+  near(r.vivir, 1715, 0.01, 'viviste con');
+  near(r.deuda, 150, 0.01, 'pagaste a deudas');
+  near(r.ahorro, 100, 0.01, 'ahorraste');
+  near(r.queda, 1635, 0.01, 'y te quedó lo que sobra de las cuatro');
+
+  /* Lo que él preguntó: ¿las cubrí todas? Pagar el mínimo puntual no basta. */
+  var visa = r.tarjetas.filter(function (x) { return x.id === 'visa_macu'; })[0];
+  near(visa.cargado, 500, 0.01, 'lo que cargaste en la tarjeta');
+  near(visa.pagado, 150, 0.01, 'contra lo que le pagaste');
+  ok(!visa.cubierta, 'y dice que NO la cubriste');
+  near(visa.movimiento, 350, 0.01, 'tu deuda subió esa diferencia');
+  ok(!r.todasCubiertas && r.subio === 350, 'el total del mes lo dice igual', { subio: r.subio });
+
+  /* Y cuando sí se cubre, también se dice. */
+  t('2026-12-28', 600, '10.1', null, 'debt');
+  var r2c = E.resumenMes(st, '2026-12');
+  ok(r2c.todasCubiertas, 'pagando más de lo cargado, cubiertas');
+  near(r2c.bajo, 250, 0.01, 'y la deuda baja esa diferencia', { got: r2c.bajo });
+})();
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));

@@ -112,6 +112,65 @@
     }
   }
 
+  /* ----------------------------------------------------------------
+     CÓMO TE FUE ESTE MES
+     Las cuatro cifras en orden y en una sola tarjeta: entró, viviste,
+     pagaste de deuda, te quedó. Y debajo, lo único que de verdad mueve
+     la deuda: si lo que cargaste en cada tarjeta lo cubriste o no.
+     ---------------------------------------------------------------- */
+  function resumenMes(state, mKey) {
+    var r = E.resumenMes(state, mKey);
+    if (!r.entro && !r.vivir && !r.deuda) return '';
+
+    var paso = function (lab, val, cls2, nota) {
+      return '<tr><td>' + esc(lab) + '</td>' +
+             '<td class="num b ' + (cls2 || '') + '">' + val + '</td>' +
+             '<td class="xs mut">' + esc(nota || '') + '</td></tr>';
+    };
+
+    var flujo = '<table><tbody>' +
+      paso('Entró', M(r.entro), 'pos', 'todo lo que de verdad ganaste') +
+      paso('− Viviste con', M(r.vivir), '', 'renta, luz, súper, gasolina, salidas') +
+      paso('− Pagaste a deudas', M(r.deuda), '', 'tarjetas y préstamos') +
+      (r.ahorro ? paso('− Ahorraste', M(r.ahorro), '', 'lo que apartaste') : '') +
+      '<tr class="tot"><td>TE QUEDÓ</td><td class="num b ' + cls(r.queda) + '">' + signed(r.queda) + '</td>' +
+      '<td class="xs mut">de este mes, sin contar lo que traías</td></tr>' +
+      '</tbody></table>';
+
+    var tarjetas = r.tarjetas.length
+      ? '<h3 class="sm" style="margin:1rem 0 .3rem">¿Cubriste lo que cargaste?' +
+        info('Pagar el mínimo a tiempo no basta para que la deuda baje: si cargas $500 y pagas $400, ' +
+             'tu deuda sube $100 ese mes aunque no te retrasaras en nada. Esto compara las dos cifras ' +
+             'tarjeta por tarjeta. Lo único que baja una deuda es pagar más de lo que cargas.',
+             'Por qué esto importa más que el mínimo') + '</h3>' +
+        '<div class="tscroll"><table><thead><tr><th>Tarjeta</th><th class="num">Cargaste</th>' +
+        '<th class="num">Pagaste</th><th class="num">Tu deuda</th></tr></thead><tbody>' +
+        r.tarjetas.map(function (t) {
+          return '<tr><td>' + esc(t.name) +
+            (t.compras ? '<br><span class="xs mut">' + t.compras + ' compra' + (t.compras > 1 ? 's' : '') + '</span>' : '') + '</td>' +
+            '<td class="num">' + M(t.cargado) + '</td>' +
+            '<td class="num">' + M(t.pagado) + '</td>' +
+            '<td class="num b ' + (t.cubierta ? 'pos' : 'neg') + '">' +
+              (t.cubierta
+                ? (t.movimiento < -0.009 ? 'bajó ' + M(-t.movimiento) : 'igual')
+                : 'subió ' + M(t.movimiento)) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<p class="sm" style="margin:.5rem 0 0">' +
+          (r.todasCubiertas
+            ? (r.bajo > 0 ? '<b class="pos">Las cubriste todas</b> y tu deuda bajó <b class="pos">' + M(r.bajo) + '</b> este mes.'
+                          : '<b class="pos">Las cubriste todas:</b> tu deuda no subió este mes.')
+            : '<b class="neg">Tu deuda subió ' + M(r.subio) + ' este mes.</b> Para que no suba, lo que cargues ' +
+              'en cada tarjeta tiene que volver antes de que cierre el mes.') + '</p>'
+      : '';
+
+    return '<div class="card"><h2>Cómo te fue en ' + esc(E.monthLabel(mKey)) +
+      info('Las cuatro cifras del mes en orden, de arriba abajo, como se gasta el dinero de verdad. ' +
+           'El "te quedó" es de ESTE mes: no es el saldo de tu cuenta, que trae lo de antes.',
+           'Qué es esta tarjeta') +
+      '<span class="mut sm">lo que ganaste contra lo que se fue</span></h2>' +
+      flujo + tarjetas + '</div>';
+  }
+
   /* ======================= AVISOS ======================= */
   function notes(state, mKey, extra) {
     var list = E.alerts(state, mKey).concat(extra || []);
@@ -535,7 +594,7 @@
   root.FinUI = {
     esc: esc, attr: attr, info: info, pct: pct, badge: badge, signed: signed, cls: cls, barCls: barCls,
     tiles: tiles, notes: notes, weekTraffic: weekTraffic, captureForm: captureForm,
-    txList: txList, lastEntered: lastEntered, monthBreakdown: monthBreakdown, reconcile: reconcile, merchants: merchants,
+    txList: txList, lastEntered: lastEntered, resumenMes: resumenMes, monthBreakdown: monthBreakdown, reconcile: reconcile, merchants: merchants,
     ownerPanel: ownerPanel, auditPanel: auditPanel,
     weekCap: weekCap
   };

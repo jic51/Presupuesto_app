@@ -569,3 +569,70 @@ se compensa con otra"*.
 Ahora son **Pagado a deuda** y **Deuda que queda**. *Auto y resto* pasó a
 **Auto, salud y lo demás**, *Ingreso* a **Entró**, *Vivienda* a **Casa** y
 *Estado* a **Cómo quedó**, que es como se llama en la tabla del mes.
+
+## Ronda 21 — 28-dic-2026 · "no entiendo esta sección"
+
+**135. Deudas que no existen.** El catálogo traía tarjetas vistas en los
+estados de cuenta que resultaron no ser deudas. Mientras la app las daba por
+vivas reservaba su mínimo cada mes, pedía su saldo una y otra vez y dejaba la
+proyección marcada como optimista para siempre.
+
+Ahora cada deuda sin saldo trae un botón **"No tengo esta deuda"**. Al
+marcarla: deja de reservarse su mínimo, sale de la proyección y el aviso de
+saldos faltantes deja de nombrarla. Se guarda en los ajustes y viaja a la nube.
+Si algún día la usa, captura su saldo y vuelve.
+
+**136. "Recuperable al mes" prometía algo imposible.** La tabla comparaba su
+promedio contra el tope que él mismo puso y llamaba *recuperable* a la
+diferencia. Él lo dijo mejor que nadie:
+
+> *"es obvio que si no gasto puedo ahorrar eso, pero necesito comer y necesito
+> la gasolina para ir al trabajo"*
+
+Y tenía razón dos veces. Un tope de $40/semana en el súper cuando lleva medio
+año gastando $142 no es un plan, es un deseo: prometerle $509 al mes de ahí es
+prometerle algo que nunca ha hecho ni una vez.
+
+**Lo que sustituye al deseo: su propio mejor mes.** Si en agosto gastó $310 de
+gasolina y su promedio es $388, esos $78 son alcanzables — ya los alcanzó, y la
+app dice en qué mes, para que pueda comprobarlo. No hay que creerle nada a
+nadie: está en sus datos.
+
+La tabla ahora es: **Gastas al mes · Tu mejor mes · Si lo repites**, y el total
+se llama **"al mes, sin dejar de vivir"**.
+
+**137. Y lo que el tope dice de ti.** De la misma cuenta salen las dos
+recomendaciones que él pidió, en una tarjeta nueva, *"Topes que no cuadran con
+tu realidad"*:
+
+- **El tope no es real** — *"Ni en tu mejor mes bajaste de $520 y el tope son
+  $275. Sube el tope a $104/semana y recorta donde sí puedas: un tope que nunca
+  cumples no te avisa de nada."*
+- **Te sobra** — *"Llevas 5 meses gastando $18.80 con un tope de $25. Baja el
+  tope a $20 y manda $6.20 al mes a la deuda: ese dinero ya está libre, solo
+  que apartado."*
+
+Nada se aplica solo. Son cuentas; las decide él.
+
+**138. Un mes sin capturar no es un mes sin gastar.** El promedio dividía entre
+los 6 meses de la ventana aunque solo 5 tuvieran movimientos, y eso bajaba la
+cuenta y hacía parecer que gasta menos de lo que gasta. Ahora solo cuentan los
+meses con datos. Y con un solo mes registrado no se inventa un "mejor mes":
+ese mes es a la vez el promedio y el mejor.
+
+**139. "Cómo te fue en Dic 2026".** Lo que pidió: cuánto ganó, cuánto gastó,
+cuánto pagó de deuda y si alcanzó. Los datos ya estaban, repartidos en cuatro
+pantallas — y repartidos no se leen. Ahora, una tarjeta:
+
+```
+Entró                 $3,600.00   todo lo que de verdad ganaste
+− Viviste con         $1,715.00   renta, luz, súper, gasolina, salidas
+− Pagaste a deudas      $150.00   tarjetas y préstamos
+− Ahorraste             $100.00   lo que apartaste
+TE QUEDÓ              $1,635.00   de este mes, sin contar lo que traías
+```
+
+Y debajo, **¿cubriste lo que cargaste?**, tarjeta por tarjeta: cargaste $500,
+pagaste $150, **tu deuda subió $350**. Pagar el mínimo a tiempo no basta para
+que una deuda baje; esto es lo único que la mueve, y hasta hoy había que
+deducirlo de tres avisos sueltos.

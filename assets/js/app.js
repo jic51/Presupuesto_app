@@ -138,7 +138,7 @@
       fillQuickChips(); fillMerchantList(); syncFuelBox();
     } else if (tab === 'tMes') {
       document.getElementById('tMes').innerHTML =
-        U.tiles(state, active) + U.reconcile(state, active) +
+        U.tiles(state, active) + U.resumenMes(state, active) + U.reconcile(state, active) +
         U.monthBreakdown(state, active) + U.auditPanel(state, active) +
         U.ownerPanel(state, active) + U.merchants(state, active);
     } else if (tab === 'tDeuda') {
@@ -536,6 +536,18 @@
                 'contarse por separado.', function () {
         state.merchantAliases = {}; persist(); render(); toast('Uniones deshechas.');
       }, { titulo: 'Deshacer las uniones', si: 'Sí, deshacerlas', peligro: true });
+      return;
+    }
+    if (t.dataset.nodebt) {
+      var idD = t.dataset.nodebt;
+      var nomD = (CFG.debtById[idD] || {}).name || idD;
+      preguntar('"' + nomD + '" deja de contar: no se reserva su mínimo cada mes, no sale en la proyección ' +
+                'y deja de pedirte su saldo. Si algún día la usas, vuelve a capturar su saldo y regresa.',
+                function () {
+        state.debtOverrides = state.debtOverrides || {};
+        state.debtOverrides[idD] = Object.assign({}, state.debtOverrides[idD], { noLaTengo: true });
+        persist(); render(); toast(nomD + ' ya no cuenta como deuda.');
+      }, { titulo: 'No tengo esta deuda', si: 'Sí, quítala' });
       return;
     }
     if (t.dataset.sim) {

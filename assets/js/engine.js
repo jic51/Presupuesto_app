@@ -200,6 +200,49 @@
     return out;
   }
 
+  /* ========================================================================
+     CÓMO TE FUE ESTE MES — las cuatro cifras, en orden
+     ------------------------------------------------------------------------
+     Él lo pidió así: cuánto entró, cuánto se fue en vivir, cuánto se pagó de
+     deuda, y si eso alcanzó para cubrir lo que se cargó. No son datos nuevos:
+     están repartidos en cuatro pantallas distintas, y repartidos no se leen.
+     ======================================================================== */
+  function resumenMes(state, mKey) {
+    var ro = rollup(state, mKey);
+    var act = cardActivity(state, mKey);
+
+    var entro   = ro.income.real;
+    var vivir   = ro.operating.real;
+    var deuda   = (ro.cats.filter(function (c) { return c.id === '10'; })[0] || { real: 0 }).real;
+    var ahorro  = (ro.cats.filter(function (c) { return c.id === '11'; })[0] || { real: 0 }).real;
+    var queda   = r2(entro - vivir - deuda - ahorro);
+
+    /* Por tarjeta: lo que cargaste contra lo que pagaste. Una tarjeta donde
+       cargas más de lo que pagas sube aunque hayas pagado el mínimo puntual. */
+    var tarjetas = Object.keys(act).map(function (id) {
+      var d = CFG.debtById[id] || {};
+      var a = act[id];
+      if (!a.purchases && !a.payments) return null;
+      var mov = r2(a.purchases - a.payments);
+      return {
+        id: id, name: d.short || d.name || id,
+        cargado: a.purchases, pagado: a.payments, compras: a.count,
+        movimiento: mov,                       /* + sube, − baja */
+        cubierta: mov <= 0.009
+      };
+    }).filter(Boolean).sort(function (a, b) { return b.movimiento - a.movimiento; });
+
+    var suben = tarjetas.filter(function (t) { return !t.cubierta; });
+    var subio = r2(sum(suben, function (t) { return t.movimiento; }));
+    var bajo  = r2(-sum(tarjetas.filter(function (t) { return t.cubierta; }), function (t) { return t.movimiento; }));
+
+    return {
+      month: mKey, entro: entro, vivir: vivir, deuda: deuda, ahorro: ahorro, queda: queda,
+      tarjetas: tarjetas, todasCubiertas: suben.length === 0 && tarjetas.length > 0,
+      subio: subio, bajo: bajo, neto: r2(subio - bajo)
+    };
+  }
+
   function debtPaymentsReal(state, mKey) {
     var out = {}; var extra = 0;
     (state.transactions || []).forEach(function (t) {
@@ -412,7 +455,7 @@
     var ro = rollup(state, mKey);
     var inc = incomeProjection(state, mKey);
     var funds = fundsTotalMonthly(state);
-    var mins = sum(CFG.DEBTS.filter(function (d) { return isDebtActive(state, d.id, mKey); }), function (d) { return minPay(state, d.id); });
+    var mins = sum(debtsActivas(state).filter(function (d) { return isDebtActive(state, d.id, mKey); }), function (d) { return minPay(state, d.id); });
 
     var planOut = {
       operatingMin: ro.operating.planMin, operatingMax: ro.operating.planMax,
@@ -459,7 +502,23 @@
     };
   }
 
+  /* Una deuda que no existe.
+     El catálogo trae tarjetas que se vieron en los estados de cuenta, pero
+     algunas no son deudas: están en cero o nunca fueron suyas. Mientras la app
+     las trate como deudas pendientes, reserva su mínimo cada mes, avisa de
+     saldos que faltan y deja la proyección en "optimista" para siempre. Él es
+     el único que sabe si existen, así que puede decirlo, y se le cree. */
+  function debtDescartada(state, debtId) {
+    var o = (state.debtOverrides || {})[debtId];
+    return !!(o && o.noLaTengo);
+  }
+
+  function debtsActivas(state) {
+    return CFG.DEBTS.filter(function (d) { return !debtDescartada(state, d.id); });
+  }
+
   function isDebtActive(state, debtId, mKey) {
+    if (debtDescartada(state, debtId)) return false;
     var b = debtBalanceAt(state, debtId, mKey);
     if (b === null) return true;   // Apple Card sin saldo: su mínimo sigue saliendo
     return b.balance > 0 || (CFG.debtById[debtId].balance == null);
@@ -493,7 +552,7 @@
     var useRealPayments = opts.useRealPayments !== false;
 
     /* Estado inicial desde el último saldo real */
-    var live = CFG.DEBTS.map(function (d) {
+    var live = debtsActivas(state).map(function (d) {
       var bal = debtBalanceAt(state, d.id, start);
       return {
         id: d.id, name: d.name, kind: d.kind, priority: d.priority,
@@ -690,6 +749,113 @@
     var totalRecoverable = sum(rows, function (r) { return r.recoverable; });
     var sim = totalRecoverable > 0 ? whatIf(state, { extraPerMonth: totalRecoverable }) : null;
     return { rows: rows, totalRecoverable: totalRecoverable, impact: sim };
+  }
+
+  /* ========================================================================
+     DE DÓNDE SACAR — con lo que YA hiciste, no con un deseo
+     ------------------------------------------------------------------------
+     La versión anterior comparaba tu promedio contra el tope que te pusiste y
+     llamaba "recuperable" a la diferencia. Dos problemas, y él los vio:
+
+     1. Si el tope es un deseo, la diferencia también. Un tope de $40/semana en
+        el súper cuando llevas medio año gastando $142 no es un plan: decirte
+        que puedes "recuperar $509 al mes" es prometerte algo que nunca has
+        hecho ni una vez.
+     2. "Recuperable" sonaba a "si no gastas nada". Pero hay que comer y hay
+        que echar gasolina para ir a trabajar. Un número que solo se cumple
+        dejando de vivir no sirve para decidir.
+
+     Lo que sí sirve: TU PROPIO MEJOR MES. Si en marzo gastaste $310 de
+     gasolina y tu promedio es $400, esos $90 son alcanzables — ya los
+     alcanzaste. No hay que creerme nada: está en tus datos.
+
+     Y de paso, lo que el tope dice de ti: si ni en tu mejor mes te acercas,
+     el tope hay que subirlo para que el plan sea real; si llevas meses muy
+     por debajo, hay dinero libre ahí que puede irse a la deuda hoy mismo.
+     ======================================================================== */
+  function recortes(state, mKey, nMonths) {
+    var n = nMonths || 6;
+    var meses = [];
+    for (var i = 1; i <= n; i++) meses.push(addMonths(mKey, -i));
+    meses.reverse();
+
+    /* Un mes sin NINGÚN movimiento capturado no es un mes en el que no
+       gastaste: es un mes que no capturaste. Promediar contra él baja la
+       cuenta y hace parecer que gastas menos de lo que gastas. */
+    var conDatos = {};
+    (state.transactions || []).forEach(function (t) { conDatos[monthKey(t.date)] = true; });
+    meses = meses.filter(function (m) { return conDatos[m]; });
+    if (!meses.length) return { rows: [], meses: [], totalAhorro: 0, totalSobra: 0, total: 0, impacto: null };
+
+    var rows = [];
+    CFG.CATALOG.forEach(function (cat) {
+      if (['weekly', 'variable'].indexOf(cat.kind) < 0) return;
+      cat.items.forEach(function (it) {
+        if (it.kind === 'fund') return;
+
+        var porMes = meses.map(function (m) {
+          var txs = (state.transactions || []).filter(function (t) {
+            return t.subId === it.id && monthKey(t.date) === m;
+          });
+          return { month: m, total: r2(sum(txs, function (t) { return t.amount; })), movs: txs.length };
+        });
+        var conMovs = porMes.filter(function (x) { return x.movs > 0; });
+        if (!conMovs.length) return;                 /* nunca lo has usado: no hay nada que decir */
+
+        var avgMes = r2(sum(porMes, function (x) { return x.total; }) / porMes.length);
+        var plan = effectivePlan(state, mKey, it.id);
+        var capMes = plan.weekly ? r2(plan.weekly.max * weeksInMonth(mKey)) : plan.max;
+
+        /* El mejor mes solo cuenta si hay con qué comparar: con un solo mes
+           registrado, ese mes es a la vez el promedio y el mejor. */
+        var mejor = conMovs.length >= 2
+          ? conMovs.slice().sort(function (a, b) { return a.total - b.total; })[0]
+          : null;
+        var ahorro = mejor ? r2(avgMes - mejor.total) : 0;
+        if (ahorro < 5) ahorro = 0;
+
+        var sobra = (capMes > 0 && avgMes < capMes * 0.8) ? r2(capMes - avgMes) : 0;
+        if (sobra < 5) sobra = 0;
+
+        var veredicto, sugerencia = null;
+        if (capMes > 0 && mejor && mejor.total > capMes * 1.15) {
+          veredicto = 'irreal';
+          var sug = Math.ceil(mejor.total / 5) * 5;
+          sugerencia = plan.weekly
+            ? 'Ni en tu mejor mes bajaste de ' + money(mejor.total) + ', y el tope son ' + money(capMes) +
+              '. Sube el tope a ' + money(r2(sug / weeksInMonth(mKey))) + '/semana y recorta donde sí puedas: ' +
+              'un tope que nunca cumples no te avisa de nada.'
+            : 'Ni en tu mejor mes bajaste de ' + money(mejor.total) + ', y el tope son ' + money(capMes) +
+              '. Sube el tope a ' + money(sug) + ' para que el plan sea real.';
+        } else if (sobra > 0) {
+          veredicto = 'sobra';
+          var baja = Math.ceil(avgMes / 5) * 5;
+          sugerencia = 'Llevas ' + porMes.length + ' meses gastando ' + money(avgMes) + ' con un tope de ' +
+                       money(capMes) + '. Baja el tope a ' + money(baja) + ' y manda ' + money(sobra) +
+                       ' al mes a la deuda: ese dinero ya está libre, solo que apartado.';
+        } else {
+          veredicto = ahorro > 0 ? 'recorte' : 'firme';
+        }
+
+        rows.push({
+          id: it.id, name: it.name, catTitle: cat.title, hint: it.hint,
+          avgMes: avgMes, capMes: capMes, meses: porMes.length, mesesConMovs: conMovs.length,
+          mejor: mejor ? mejor.total : null, mejorMes: mejor ? mejor.month : null,
+          peor: conMovs.slice().sort(function (a, b) { return b.total - a.total; })[0].total,
+          ahorro: ahorro, sobra: sobra, veredicto: veredicto, sugerencia: sugerencia
+        });
+      });
+    });
+
+    rows.sort(function (a, b) { return (b.ahorro + b.sobra) - (a.ahorro + a.sobra); });
+    var totalAhorro = r2(sum(rows, function (r) { return r.ahorro; }));
+    var totalSobra  = r2(sum(rows, function (r) { return r.sobra; }));
+    var total = r2(totalAhorro + totalSobra);
+    return {
+      rows: rows, meses: meses,
+      totalAhorro: totalAhorro, totalSobra: totalSobra, total: total,
+      impacto: total > 0 ? whatIf(state, { extraPerMonth: total }) : null
+    };
   }
 
   /* Top comercios del mes, de toda la categoría o global: "cada salida" */
@@ -1065,7 +1231,7 @@
      --------------------------------------------------------------- */
   function householdDebt(state, mKey) {
     var prevKey = addMonths(mKey, -1);
-    var rows = CFG.DEBTS.map(function (d) {
+    var rows = debtsActivas(state).map(function (d) {
       /* debtBalanceAt devuelve {from, balance, isSnapshot} o null */
       var b1 = debtBalanceAt(state, d.id, mKey);
       var b0 = debtBalanceAt(state, d.id, prevKey);
@@ -1160,7 +1326,7 @@
               money(cf.gap) + '.' });
     }
     var faltanSaldo = [];
-    CFG.DEBTS.forEach(function (d) {
+    debtsActivas(state).forEach(function (d) {
       var act = cards[d.id];
       if (act && act.purchases > 0) {
         out.push({ level: act.purchases > act.payments ? 'danger' : 'warn',
@@ -1277,12 +1443,12 @@
     daysInMonth: daysInMonth, weekOfMonth: weekOfMonth, weeksInMonth: weeksInMonth,
     weekRange: weekRange, paydaysInMonth: paydaysInMonth, todayISO: todayISO,
     effectivePlan: effectivePlan, incomeProjection: incomeProjection, avgCheck: avgCheck,
-    checksRegistered: checksRegistered, cardActivity: cardActivity,
-    debtPaymentsReal: debtPaymentsReal, debtBalanceAt: debtBalanceAt,
+    checksRegistered: checksRegistered, cardActivity: cardActivity, resumenMes: resumenMes,
+    debtPaymentsReal: debtPaymentsReal, debtBalanceAt: debtBalanceAt, debtDescartada: debtDescartada, debtsActivas: debtsActivas,
     apr: apr, minPay: minPay, isDebtActive: isDebtActive,
     fundMonthly: fundMonthly, fundsTotalMonthly: fundsTotalMonthly, fundsState: fundsState,
     rollup: rollup, ingresoLimpio: ingresoLimpio, cashflow: cashflow, amortize: amortize, whatIf: whatIf,
-    trailing: trailing, cutPlan: cutPlan, merchantReport: merchantReport,
+    trailing: trailing, cutPlan: cutPlan, recortes: recortes, merchantReport: merchantReport,
     possibleDuplicates: possibleDuplicates, lastEntered: lastEntered,
     crossAccountPairs: crossAccountPairs, fuelReport: fuelReport,
     householdDebt: householdDebt, cashPosition: cashPosition, ownerSplit: ownerSplit,
