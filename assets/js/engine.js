@@ -15,6 +15,15 @@
   'use strict';
 
   var CFG = root.FinConfig || (typeof require !== 'undefined' ? require('./config.js') : null);
+  /* Solo para el nombre canónico del comercio: agrupar "SAMS CLUB" y
+     "Sam's Club" bajo el mismo techo. Se busca en el momento de usarlo y no
+     al cargar, porque en el navegador classify.js puede venir después y
+     entonces esto sería null para siempre. */
+  var CL = typeof require !== 'undefined' ? require('./classify.js') : null;
+  function canon(desc, alias) {
+    var C = CL || root.FinClassify;
+    return C ? C.canonMerchant(desc, alias) : String(desc == null ? '' : desc).trim() || '(sin nombre)';
+  }
 
   var MES_CORTO = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
   var MES_LARGO = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
@@ -697,16 +706,25 @@
       return ids.indexOf(t.subId) >= 0 && (!months || months.indexOf(monthKey(t.date)) >= 0);
     }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
 
+    var alias = (state.merchantAliases || {});
     var fills = tx.filter(function (t) { return Number(t.gallons) > 0; }).map(function (t) {
-      return { date: t.date, month: monthKey(t.date), merchant: t.merchant,
+      return { date: t.date, month: monthKey(t.date), merchant: canon(t.merchant, alias),
                amount: r2(t.amount), gallons: Number(t.gallons), ppg: r2(t.amount / t.gallons) };
+    });
+    /* Lo que NO trae galones no es una carga medida: es un gasto de gasolina
+       del que no sabemos ni el precio ni cuánto se echó. Enseñarlo como
+       "carga" hacía creer que habías cargado seis veces cuando cargaste dos. */
+    var sinGalones = tx.filter(function (t) { return !(Number(t.gallons) > 0); }).map(function (t) {
+      return { id: t.id, date: t.date, month: monthKey(t.date),
+               merchant: canon(t.merchant, alias), bruto: t.merchant, amount: r2(t.amount) };
     });
     var byMonth = {};
     tx.forEach(function (t) {
       var k = monthKey(t.date);
-      byMonth[k] = byMonth[k] || { month: k, spent: 0, gallons: 0, fills: 0, spentWithGallons: 0, ppg: null };
+      byMonth[k] = byMonth[k] || { month: k, spent: 0, gallons: 0, fills: 0, sinGalones: 0, movs: 0, spentWithGallons: 0, ppg: null };
       byMonth[k].spent = r2(byMonth[k].spent + t.amount);
-      byMonth[k].fills++;
+      byMonth[k].movs++;
+      if (Number(t.gallons) > 0) byMonth[k].fills++; else byMonth[k].sinGalones++;
       /* El $/galón del mes solo puede salir de las cargas que SÍ traen galones:
          meter el monto de una carga sin galones infla el precio. */
       if (Number(t.gallons) > 0) {
@@ -720,6 +738,7 @@
     var prices = fills.map(function (f) { return f.ppg; });
     return {
       fills: fills,
+      sinGalones: sinGalones,
       months: Object.keys(byMonth).sort().map(function (k) { return byMonth[k]; }),
       totalSpent: r2(tx.reduce(function (a, t) { return a + t.amount; }, 0)),
       withGallons: fills.length,
@@ -740,15 +759,23 @@
       if (filter.subId) return t.subId === filter.subId;
       return true;
     });
+    /* Agrupado por el nombre canónico: "SAMS CLUB", "SAM'S CLUB #4721 WEST
+       JORDAN UT" y "Sam's Club" son el mismo sitio y tienen que sumar juntos.
+       Por el texto crudo salían como tres comercios distintos. */
     var m = {};
+    var alias = (state.merchantAliases || {});
     txs.forEach(function (t) {
-      var k = (t.merchant || '(sin nombre)').trim().toLowerCase();
-      if (!m[k]) m[k] = { merchant: (t.merchant || '(sin nombre)').trim(), total: 0, count: 0, items: {} };
+      var k = canon(t.merchant, alias);
+      if (!m[k]) m[k] = { merchant: k, total: 0, count: 0, items: {}, variantes: {} };
+      m[k].variantes[(t.merchant || '(sin nombre)').trim()] = 1;
       m[k].total = r2(m[k].total + t.amount);
       m[k].count++;
       m[k].items[t.subId] = true;
     });
-    return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.total - a.total; });
+    return Object.keys(m).map(function (k) {
+      m[k].variantes = Object.keys(m[k].variantes);
+      return m[k];
+    }).sort(function (a, b) { return b.total - a.total; });
   }
 
   /* ========================================================================

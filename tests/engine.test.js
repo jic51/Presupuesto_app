@@ -640,6 +640,73 @@ group('La lista del mes: entró y salió son dos números, no uno');
   ok(entro !== E.r2(entro + salio), 'sumar los dos da un número que no significa nada', { suma: E.r2(entro + salio) });
 })();
 
+group('Un comercio, un nombre: "SAMS CLUB" y "Sam\'s Club" son el mismo sitio');
+(function () {
+  var CL = require('../assets/js/classify.js');
+
+  var mismos = ['SAMS CLUB', "SAM'S CLUB #4721 WEST JORDAN UT", "Sam's Club", 'SAMS FUEL 4721'];
+  mismos.forEach(function (m) {
+    ok(CL.canonMerchant(m) === "Sam's Club", '"' + m + '" es Sam\'s Club', { got: CL.canonMerchant(m) });
+  });
+  ok(CL.canonMerchant('WM SUPERCENTER #3344') === 'Walmart', 'el nombre interno de Walmart también');
+  ok(CL.canonMerchant('WALMART.COM') === 'Walmart', 'y la tienda en línea');
+  /* Que agrupe de más sería peor que no agrupar: Samsung no es Sam's. */
+  ok(CL.canonMerchant('SAMSUNG ELECTRONICS') !== "Sam's Club", 'pero Samsung no se traga por Sam\'s');
+
+  var st = S.emptyState();
+  st.transactions = [
+    { id: '1', date: '2026-12-06', amount: 142.33, subId: '3.1', merchant: 'SAMS CLUB', account: 'macu_checking', type: 'expense' },
+    { id: '2', date: '2026-12-13', amount: 62.40,  subId: '3.1', merchant: "SAM'S CLUB #4721 WEST JORDAN UT", account: 'macu_checking', type: 'expense' },
+    { id: '3', date: '2026-12-20', amount: 30.00,  subId: '3.1', merchant: "Sam's Club", account: 'macu_checking', type: 'expense' },
+    { id: '4', date: '2026-12-21', amount: 25.00,  subId: '3.2', merchant: 'WM SUPERCENTER #3344', account: 'macu_checking', type: 'expense' },
+    { id: '5', date: '2026-12-22', amount: 18.00,  subId: '3.2', merchant: 'WALMART.COM', account: 'macu_checking', type: 'expense' }
+  ];
+  var rep = E.merchantReport(st, '2026-12');
+  ok(rep.length === 2, 'cinco líneas del banco son dos comercios', { filas: rep.map(function (r) { return r.merchant; }) });
+  var sams = rep.filter(function (r) { return r.merchant === "Sam's Club"; })[0];
+  near(sams.total, 234.73, 0.01, "y Sam's Club suma sus tres compras juntas");
+  ok(sams.count === 3, 'con sus tres visitas', { got: sams.count });
+  ok(sams.variantes.length === 3, 'y recuerda las tres formas en que venía escrito', { got: sams.variantes });
+
+  /* Lo que la tabla no acierte lo une él, y su decisión manda. */
+  st.transactions.push({ id: '6', date: '2026-12-23', amount: 11, subId: '3.4', merchant: 'TIENDITA DE LA ESQUINA', account: 'macu_checking', type: 'expense' });
+  st.merchantAliases = {};
+  st.merchantAliases[CL.normMerchant('TIENDITA DE LA ESQUINA')] = 'Dollar Tree';
+  var rep2 = E.merchantReport(st, '2026-12');
+  ok(rep2.some(function (r) { return r.merchant === 'Dollar Tree'; }),
+     'lo que él une a mano se agrupa donde él dijo', { filas: rep2.map(function (r) { return r.merchant; }) });
+  ok(!rep2.some(function (r) { return /tiendita/i.test(r.merchant); }), 'y el nombre viejo ya no aparece solo');
+})();
+
+group('Gasolina: una carga medida no es lo mismo que un gasto en gasolina');
+(function () {
+  var st = S.emptyState();
+  st.transactions = [
+    { id: 'g1', date: '2026-12-24', amount: 40, subId: '5.1', merchant: 'SAMS CLUB', gallons: 12.784, account: 'macu_checking' },
+    { id: 'g2', date: '2026-12-17', amount: 50, subId: '5.1', merchant: 'SAMS CLUB', gallons: 15.777, account: 'macu_checking' },
+    { id: 'g3', date: '2026-12-14', amount: 72, subId: '5.1', merchant: 'SAMS CLUB', account: 'macu_checking' },
+    { id: 'g4', date: '2026-12-11', amount: 55.27, subId: '5.1', merchant: 'COSTCO GAS', account: 'macu_checking' }
+  ];
+  var f = E.fuelReport(st, ['2026-12']);
+  var mes = f.months[0];
+
+  /* El error que vio Jose: cuatro movimientos se enseñaban como cuatro cargas,
+     y él solo había cargado dos veces. */
+  ok(mes.fills === 2, 'solo cuenta como carga lo que trae galones', { got: mes.fills });
+  ok(mes.sinGalones === 2, 'y lo demás se cuenta aparte', { got: mes.sinGalones });
+  ok(mes.movs === 4, 'sin perder que hubo cuatro movimientos', { got: mes.movs });
+
+  /* El precio del mes NO puede salir de lo que no se midió. */
+  near(mes.ppg, 90 / 28.561, 0.01, 'el precio del mes sale solo de lo medido');
+  ok(mes.spent > 90, 'aunque el gasto del mes sí los incluya a todos', { got: mes.spent });
+
+  /* Y se puede ver CUÁLES son, que es lo que faltaba para poder revisarlos. */
+  ok(f.sinGalones.length === 2, 'la app dice cuáles son los que no se midieron');
+  ok(f.sinGalones.every(function (x) { return x.id; }), 'con su id, para poder abrirlos y corregirlos');
+  ok(f.sinGalones[0].merchant === "Sam's Club" || f.sinGalones[1].merchant === "Sam's Club",
+     'y con el nombre del comercio ya agrupado');
+})();
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));

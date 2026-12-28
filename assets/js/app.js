@@ -409,6 +409,26 @@
       if (infoActivo === t) ocultarInfo(); else mostrarInfo(t);
       return;
     }
+    if (t.id === 'mgUnir') {
+      var de = (document.getElementById('mgFrom') || {}).value;
+      var a  = (document.getElementById('mgTo') || {}).value;
+      if (!de || !a || de === a) { toast('Elige dos nombres distintos.'); return; }
+      /* El alias se guarda por cada forma cruda en que venía escrito, porque
+         es lo que la agrupación mira; el valor es el nombre bueno. */
+      var reps = E.merchantReport(state, active);
+      var grupo = reps.filter(function (r) { return r.merchant === de; })[0];
+      var formas = grupo ? grupo.variantes : [de];
+      state.merchantAliases = state.merchantAliases || {};
+      formas.forEach(function (bruto) { state.merchantAliases[CLS.normMerchant(bruto)] = a; });
+      persist(); render();
+      toast('"' + de + '" ahora suma con "' + a + '".');
+      return;
+    }
+    if (t.id === 'mgReset') {
+      if (!confirm('Esto deshace todas las uniones de nombres que hiciste. ¿Seguir?')) return;
+      state.merchantAliases = {}; persist(); render(); toast('Uniones deshechas.');
+      return;
+    }
     if (t.dataset.quick) {
       elegirCategoria(t.dataset.quick);
       var com = document.getElementById('fMerchant');

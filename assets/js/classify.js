@@ -31,6 +31,87 @@
     /\b(salt lake|slc|west jordan|taylorsville|kearns|sandy|murray|midvale|draper|lehi|provo|orem|south jordan|west valley|riverton|herriman)\b/g,
     /\s+/g
   ];
+  /* ------------------------------------------------------------------
+     NOMBRE CANÓNICO DEL COMERCIO
+     El banco escribe el mismo sitio de cinco maneras: "SAMS CLUB",
+     "SAM'S CLUB #4721 WEST JORDAN UT", "Sam's Club", "SAMS FUEL 4721".
+     Agrupados por el texto crudo salen como cinco comercios distintos y
+     no se puede ver cuánto se gasta de verdad en cada uno. Esto los
+     reduce a un nombre, y lo que la tabla no acierte se corrige a mano
+     con los alias del usuario.
+     ------------------------------------------------------------------ */
+  var CANON = [
+    [/\bsam'?s?\b/,                              "Sam's Club"],
+    [/\bwal\s?mart\b|\bwm\s*super|\bwalmart\.com\b/, 'Walmart'],
+    [/\bsmith'?s?\b|\bsmiths\s*food\b/,         "Smith's"],
+    [/\bharmons?\b/,                             'Harmons'],
+    [/\bmacey'?s?\b/,                            "Macey's"],
+    [/\bdollar\s*tree\b/,                        'Dollar Tree'],
+    [/\bdollar\s*general\b/,                     'Dollar General'],
+    [/\bcostco\b/,                               'Costco'],
+    [/\bwinco\b/,                                'WinCo'],
+    [/\brancho\s*mark/,                          'Rancho Markets'],
+    [/\bh\s*mart\b/,                             'H Mart'],
+    [/\bamazon\b|\bamzn\b/,                      'Amazon'],
+    [/\bmcdonald/,                                "McDonald's"],
+    [/\bsubway\b/,                               'Subway'],
+    [/\blittle\s*caesar/,                         'Little Caesars'],
+    [/\bdomino'?s?\b/,                           "Domino's"],
+    [/\btaco\s*bell\b/,                          'Taco Bell'],
+    [/\bwendy'?s?\b/,                            "Wendy's"],
+    [/\bburger\s*king\b/,                        'Burger King'],
+    [/\bchick[\s-]?fil[\s-]?a\b/,                 'Chick-fil-A'],
+    [/\bdoordash\b|\bdoor\s*dash\b/,             'DoorDash'],
+    [/\buber\s*eats\b/,                          'Uber Eats'],
+    [/\buber\b/,                                 'Uber'],
+    [/\bmaverik\b/,                              'Maverik'],
+    [/\bchevron\b/,                              'Chevron'],
+    [/\bsinclair\b/,                             'Sinclair'],
+    [/\bholiday\s*oil\b/,                        'Holiday Oil'],
+    [/\bo'?reilly\b/,                            "O'Reilly"],
+    [/\bautozone\b/,                             'AutoZone'],
+    [/\bles\s*schwab\b/,                         'Les Schwab'],
+    [/\brocky\s*mountain\s*power\b|\brmp\b/,     'Rocky Mountain Power'],
+    [/\bdominion\b|\bquestar\b|\benbridge\b/,    'Enbridge Gas'],
+    [/\bcomcast\b|\bxfinity\b/,                  'Xfinity'],
+    [/\ballstate\b/,                             'Allstate'],
+    [/\bsummerwood\b/,                           'Summerwood Apartments'],
+    [/\bchurch\s*of\s*jesus\b|\blds\b/,          'La Iglesia'],
+    [/\bcredit\s*first\b|\bcfna\b/,              'Credit First (CFNA)'],
+    [/\bmountain\s*america\b|\bmacu\b/,          'Mountain America'],
+    [/\bapple\.com\b|\bapple\s*card\b/,          'Apple'],
+    [/\bnetflix\b/,                              'Netflix'],
+    [/\bspotify\b/,                              'Spotify'],
+    [/\bwalgreens\b/,                            'Walgreens'],
+    [/\bcvs\b/,                                  'CVS'],
+    [/\btarget\b/,                               'Target'],
+    [/\bhome\s*depot\b/,                         'Home Depot'],
+    [/\blowe'?s\b/,                              "Lowe's"],
+    [/\bventa\s*de\s*gas|\bsam'?s?\s*fuel\b/,    "Sam's Club"]
+  ];
+
+  /* Primera letra en mayúscula, el resto como estaba. Las siglas cortas sin
+     vocales (dmv, cfna) se quedan en mayúsculas, que es como se leen. */
+  function titulo(s) {
+    return String(s || '').split(' ').map(function (w) {
+      if (!w) return w;
+      if (w.length <= 4 && !/[aeiouáéíóú]/.test(w)) return w.toUpperCase();
+      return w.charAt(0).toUpperCase() + w.slice(1);
+    }).join(' ');
+  }
+
+  /* El nombre con el que se agrupa y se enseña. Los alias del usuario mandan
+     sobre la tabla: si él dice que dos nombres son el mismo sitio, lo son. */
+  function canonMerchant(desc, alias) {
+    var n = normMerchant(desc);
+    if (!n) return '(sin nombre)';
+    if (alias && alias[n]) return alias[n];
+    for (var i = 0; i < CANON.length; i++) {
+      if (CANON[i][0].test(n)) return CANON[i][1];
+    }
+    return titulo(n);
+  }
+
   function normMerchant(desc) {
     var s = String(desc || '').toLowerCase()
       .replace(/[^a-z0-9#\/\s'&.-]/g, ' ');
@@ -358,6 +439,7 @@
   }
 
   var API = {
+    canonMerchant: canonMerchant,
     normMerchant: normMerchant, prettyMerchant: prettyMerchant,
     classify: classify, learn: learn, forget: forget, learnFromHistory: learnFromHistory,
     RULES: RULES, INTERNAL: INTERNAL

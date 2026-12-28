@@ -409,7 +409,18 @@
       return '<tr><td class="b">' + esc(E.monthLabel(m.month)) + '</td><td class="num">' + M(m.spent) + '</td>' +
         '<td class="num">' + (m.gallons > 0 ? m.gallons.toFixed(3) : '—') + '</td>' +
         '<td class="num">' + (m.ppg != null ? '$' + m.ppg.toFixed(3) : '—') + '</td>' +
-        '<td class="num mut">' + m.fills + '</td></tr>';
+        '<td class="num mut">' + m.fills +
+          (m.sinGalones ? ' <span class="badge b-warn" title="' + attr(m.sinGalones + ' gasto(s) de gasolina sin galones anotados: no cuentan como carga medida') + '">+' + m.sinGalones + ' sin medir</span>' : '') +
+        '</td></tr>';
+    }).join('');
+
+    /* El dato que faltaba: CUÁLES son los gastos de gasolina sin galones. Sin
+       verlos no se puede saber si olvidaste anotarlos o si algo entró a
+       gasolina que no era gasolina. */
+    var sueltos = (f.sinGalones || []).slice(-12).reverse().map(function (x) {
+      return '<tr><td class="xs">' + esc(x.date) + '<br><span class="mut">' + esc(x.merchant) + '</span></td>' +
+        '<td class="num b">' + M(x.amount) + '</td>' +
+        '<td><button class="btn btn-sm" data-edit="' + attr(x.id) + '">Revisar</button></td></tr>';
     }).join('');
     return '<div class="card"><h2>Gasolina — precio por galón' +
       '<span class="mut sm">' + (f.avgPpg != null ? 'promedio ponderado $' + f.avgPpg.toFixed(3) + '/galón' : 'faltan los galones') + '</span></h2>' +
@@ -422,12 +433,23 @@
         '<div class="tile"><div class="lab">Galones registrados</div><div class="val">' + f.gallons.toFixed(1) + '</div><div class="hint">' +
           M(f.totalSpent) + ' en total' + (f.withoutGallons ? ' · ' + f.withoutGallons + ' carga(s) sin galones' : '') + '</div></div>' +
       '</div>' +
-      (f.withoutGallons ? '<div class="hint-box">Hay ' + f.withoutGallons + ' carga(s) sin galones anotados. Sin ese dato no se puede saber el precio: anótalo del recibo al registrar.</div>' : '') +
-      '<div class="tscroll"><table><thead><tr><th>Mes</th><th class="num">Gasto</th><th class="num">Galones</th><th class="num">$/galón</th><th class="num">Cargas</th></tr></thead>' +
+      '<div class="tscroll"><table><thead><tr><th>Mes</th><th class="num">Gasto</th><th class="num">Galones</th><th class="num">$/galón</th>' +
+      '<th class="num">Cargas medidas' + U.info('Solo cuenta las cargas con galones anotados: de esas se sabe el precio. ' +
+        'Lo que esté en gasolina sin galones aparece aparte, porque no se puede medir y puede que ni siquiera sea gasolina.',
+        'Qué cuenta como carga medida') + '</th></tr></thead>' +
       '<tbody>' + meses + '</tbody></table></div>' +
       '<h3 class="sm mut" style="margin:.9rem 0 .3rem">Carga por carga (últimas 12)</h3>' +
       '<div class="tscroll"><table><thead><tr><th>Fecha</th><th class="num">Monto</th><th class="num">Galones</th><th class="num">$/galón</th></tr></thead>' +
-      '<tbody>' + filas + '</tbody></table></div></div>';
+      '<tbody>' + filas + '</tbody></table></div>' +
+      (sueltos
+        ? '<h3 class="sm" style="margin:.9rem 0 .3rem">Gastos en gasolina sin galones anotados (' + f.withoutGallons + ')' +
+          U.info('O se te olvidó anotar los galones del recibo, o algo entró a gasolina que no era gasolina. ' +
+                 'Toca Revisar para verlo y corregirlo: si no era gasolina, cámbiale la categoría.',
+                 'Por qué aparecen aquí') + '</h3>' +
+          '<div class="tscroll"><table><thead><tr><th>Fecha y comercio</th><th class="num">Monto</th><th></th></tr></thead>' +
+          '<tbody>' + sueltos + '</tbody></table></div>'
+        : '') +
+      '</div>';
   }
 
   /* ===================== PESTAÑA HISTÓRICO ===================== */

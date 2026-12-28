@@ -265,6 +265,7 @@
        quedan las dos cosas en vez de ganar la última pantalla que guardó. */
     out.accountOverrides = Object.assign({}, viejo.accountOverrides || {}, nuevo.accountOverrides || {});
     out.customAccounts = unionPorId(local.customAccounts, remote.customAccounts);
+    out.merchantAliases = Object.assign({}, viejo.merchantAliases || {}, nuevo.merchantAliases || {});
     out.debtSnapshots  = unionSnaps(local.debtSnapshots, remote.debtSnapshots);
     return out;
   }
@@ -302,7 +303,7 @@
   /* Lo que NO son movimientos: el plan compartido del hogar. */
   var CONFIG_KEYS = ['settings', 'planOverrides', 'fundOverrides', 'debtOverrides',
                      'debtSnapshots', 'cashBalances', 'merchantRules',
-                     'accountOverrides', 'customAccounts'];
+                     'accountOverrides', 'customAccounts', 'merchantAliases'];
   function configOf(state) {
     var o = {};
     CONFIG_KEYS.forEach(function (k) { if (state[k] !== undefined) o[k] = state[k]; });

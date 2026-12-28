@@ -367,3 +367,39 @@ esa deuda, con su nota completa.
 entre tus cuentas · no entra"*; *"Duplicado"* a *"Ya lo tienes"*; y la columna
 *Estado* a **Qué es**, igual que en la tabla del mes. Las cinco casillas de
 arriba llevan ahora su icono **i**.
+
+## Ronda 14 — 28-dic-2026 · los datos de Jose
+
+**112. "6 cargas" cuando solo cargó 2.** La columna *Cargas* contaba **todos**
+los movimientos de gasolina del mes, trajeran galones o no. En diciembre había
+6 movimientos y solo 2 con galones anotados, así que la app decía que había
+cargado seis veces. Ahora la columna se llama **Cargas medidas** y cuenta solo
+las que traen galones; las demás salen al lado como *+4 sin medir*.
+
+Y, lo que faltaba para poder resolverlo: debajo aparece **la lista de esos
+gastos**, con fecha, comercio, monto y un botón *Revisar* que abre cada uno.
+Así se ve de una vez si se te olvidó anotar los galones o si algo entró a
+gasolina que no era gasolina. Sin esa lista la pregunta no tenía respuesta
+dentro de la app.
+
+El precio por galón del mes ya se calculaba bien (solo con lo medido); lo que
+mentía era el conteo.
+
+**113. El mismo comercio contado como cinco.** El banco escribe *SAMS CLUB*,
+*SAM'S CLUB #4721 WEST JORDAN UT*, *Sam's Club* y *SAMS FUEL 4721*, y la tabla
+de comercios agrupaba por el texto crudo en minúsculas: cuatro filas para un
+solo sitio, y ninguna decía cuánto se gasta de verdad ahí. Igual con *WM
+SUPERCENTER* y *WALMART.COM*.
+
+Ahora hay un **nombre canónico**: se le quita el ruido (número de tienda,
+ciudad, estado, fechas pegadas), se pasa por una tabla de unos 45 comercios
+conocidos, y lo que no esté en la tabla se queda con su nombre limpio y en
+mayúscula inicial. *SAMS CLUB* y *Sam's Club* suman juntos; *SAMSUNG* no se
+traga por *Sam's*.
+
+Cada fila lleva su icono: *"El banco lo escribió de 4 maneras: …"*.
+
+**114. Y lo que la tabla no acierte, lo une él.** Bajo la tabla de comercios,
+*"¿Dos nombres son el mismo sitio?"*: dos listas y un botón. Se guarda en el
+estado, viaja a la nube y al respaldo, vale para todos los meses y se puede
+deshacer. Ningún catálogo de nombres va a cubrirlo todo; esto sí.

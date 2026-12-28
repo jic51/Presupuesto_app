@@ -55,3 +55,16 @@ Cuatro cosas que no se pueden revisar sin navegador:
 python3 -m http.server 8099
 node tests/manual/ux.js
 ```
+
+## comercios.js — un comercio, un nombre
+
+Con cinco formas de escribir Sam's Club y Walmart, y cinco movimientos de
+gasolina de los que solo dos traen galones, comprueba que la tabla de
+comercios los junta (y dice con cuántas formas venían), que el mes enseña
+**2 cargas medidas +3 sin medir** en vez de 5, y que la lista de "sin galones"
+deja abrirlos para revisarlos.
+
+```
+python3 -m http.server 8099
+node tests/manual/comercios.js
+```

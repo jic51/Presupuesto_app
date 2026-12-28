@@ -36,6 +36,9 @@
          ocultan y se agregan. Viaja en la nube y en el respaldo. */
       accountOverrides: {},     /* { id: {name, short, owner, hidden} } */
       customAccounts: [],       /* cuentas que no vienen en el catálogo */
+      /* "SAMS FUEL" y "Sam's Club" son el mismo sitio y la tabla de nombres no
+         lo sabe: aquí él los une a mano. Clave: el nombre normalizado. */
+      merchantAliases: {},      /* { 'sams fuel': "Sam's Club" } */
       fundOverrides: {},
       trash: []
     };
@@ -75,6 +78,13 @@
       return { id: String(a.id), name: String(a.name), short: String(a.short || a.name),
                owner: a.owner || 'yo', affectsDebt: a.affectsDebt || null, custom: true };
     });
+    out.merchantAliases = {};
+    var ma = s.merchantAliases || {};
+    Object.keys(ma).forEach(function (k) {
+      var v = String(ma[k] || '').trim();
+      if (k && v) out.merchantAliases[String(k).toLowerCase()] = v;
+    });
+
     /* Los traspasos "TO L01" quedaron marcados (o movidos al 10.8) cuando no se
        sabía si el "01" era la Visa o el otro loan. Ya se sabe: el L0001 de la
        membresía 6179 es la Visa, y el loan conjunto va bajo la 6041, que nunca

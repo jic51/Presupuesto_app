@@ -439,13 +439,43 @@
     var rep = E.merchantReport(state, mKey).slice(0, 25);
     if (!rep.length) return '';
     var max = rep[0].total;
-    return '<div class="card"><h2>¿En qué comercio se fue el dinero? <span class="mut sm">' + esc(E.monthLabel(mKey)) + '</span></h2>' +
+    return '<div class="card"><h2>¿En qué comercio se fue el dinero?' +
+      info('El banco escribe el mismo sitio de varias maneras: "SAMS CLUB", "SAM\'S CLUB #4721 WEST JORDAN UT" ' +
+           'y "Sam\'s Club" son el mismo. Aquí se juntan bajo un solo nombre; si pasas el cursor por el nombre ' +
+           'ves con cuántas formas distintas venía escrito.', 'Cómo se agrupan los comercios') +
+      ' <span class="mut sm">' + esc(E.monthLabel(mKey)) + '</span></h2>' +
       '<div class="tscroll"><table><thead><tr><th>Comercio</th><th class="num">Visitas</th><th class="num">Total</th><th>Peso</th></tr></thead><tbody>' +
       rep.map(function (r) {
-        return '<tr><td>' + esc(r.merchant) + '</td><td class="num">' + r.count + '</td>' +
+        var vs = (r.variantes || []).length > 1
+          ? info('El banco lo escribió de ' + r.variantes.length + ' maneras: ' + r.variantes.join(' · ') +
+                 '. Aquí suman juntas.', 'Cómo venía escrito')
+          : '';
+        return '<tr><td>' + esc(r.merchant) + vs + '</td><td class="num">' + r.count + '</td>' +
           '<td class="num b">' + M(r.total) + '</td>' +
           '<td style="min-width:120px"><div class="bar"><i style="width:' + pct(r.total, max) + '%"></i></div></td></tr>';
-      }).join('') + '</tbody></table></div></div>';
+      }).join('') + '</tbody></table></div>' +
+      /* Lo que la tabla de nombres no acierte, lo une él. Dos listas y un
+         botón: más simple que enseñarle a escribir una regla. */
+      (rep.length > 1
+        ? '<details class="rules" style="margin-top:.7rem"><summary>¿Dos nombres son el mismo sitio?</summary>' +
+          '<p class="sm mut" style="margin:.5rem 0 .4rem">Elige el nombre que sobra y con cuál debe juntarse. ' +
+          'Se aplica a todos los meses y se puede deshacer.</p>' +
+          '<div class="row2">' +
+          '<div class="fld"><label for="mgFrom">Este nombre…</label><select id="mgFrom">' + opcs(rep) + '</select></div>' +
+          '<div class="fld"><label for="mgTo">…es en realidad</label><select id="mgTo">' + opcs(rep) + '</select></div>' +
+          '</div><button class="btn btn-pri btn-sm" id="mgUnir">Unirlos</button>' +
+          (Object.keys(state.merchantAliases || {}).length
+            ? '<p class="sm mut" style="margin-top:.6rem">Ya uniste ' + Object.keys(state.merchantAliases).length +
+              ' nombre(s). <button class="btn btn-sm" id="mgReset">Deshacer todo</button></p>' : '') +
+          '</details>'
+        : '') +
+      '</div>';
+
+    function opcs(lista) {
+      return lista.map(function (r) {
+        return '<option value="' + attr(r.merchant) + '">' + esc(r.merchant) + '</option>';
+      }).join('');
+    }
   }
 
   root.FinUI = {
