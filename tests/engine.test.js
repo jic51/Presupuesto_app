@@ -184,20 +184,23 @@ group('Simulador: recortar al mes adelanta la fecha de salida');
   ok(w.interestSaved > 0, 'y ahorras ' + E.money(w.interestSaved) + ' de interés');
 })();
 
-group('Plan de recortes: ordena de dónde sacar más dinero');
+group('De dónde sacar: ordena por lo que de verdad se puede recortar');
 (function () {
-  var s = blank();
+  var s = S.emptyState();
   ['2026-10', '2026-11'].forEach(function (m) {
-    tx(s, m + '-05', '4.1', 90, { merchant: "McDonald's" });
+    tx(s, m + '-05', '3.1', 180, { merchant: 'Super' });
     tx(s, m + '-12', '4.1', 60, { merchant: 'Subway' });
     tx(s, m + '-14', '8.4', 120, { merchant: 'Amazon' });
     tx(s, m + '-20', '3.4', 45, { merchant: 'Dollar Tree' });
   });
-  var cp = E.cutPlan(s, '2026-12', 2);
+  var cp = E.recortes(s, '2026-12', 2);
   ok(cp.rows.length > 0, 'detecta categorías por encima del tope');
-  ok(cp.rows[0].recoverable >= cp.rows[1].recoverable, 'las ordena por monto recuperable');
-  ok(cp.totalRecoverable > 0, 'total recuperable: ' + E.money(cp.totalRecoverable) + '/mes');
-  ok(cp.rows.some(r => r.id === '4.1'), 'incluye comida rápida');
+  ok(cp.rows[0].ahorro >= cp.rows[cp.rows.length - 1].ahorro, 'las ordena por lo alcanzable');
+  ok(cp.rows.some(function (r) { return r.id === '4.1'; }), 'incluye comida rápida');
+  /* Lo que promete tiene que salir de sus propios meses, nunca del tope. */
+  cp.rows.forEach(function (r) {
+    ok(r.ahorro === 0 || r.mejor != null, 'nada se promete sin un mes real detrás: ' + r.id);
+  });
 })();
 
 group('Reporte por comercio: "cuánto gasto en cada salida"');
@@ -265,21 +268,17 @@ group('Fondo por exceso: la luz normal no se come el fondo de verano');
 
 group('Recortes: lo semanal se compara por semana, no por mes');
 (function () {
-  var s = blank();
+  var s = S.emptyState();
   /* $30/semana en comida rápida contra un tope de $10/semana */
   ['2026-09', '2026-10', '2026-11'].forEach(function (m) {
     for (var d = 2; d <= 23; d += 7) tx(s, m + '-' + String(d).padStart(2, '0'), '4.1', 30, { merchant: 'Fast food' });
   });
-  var cp = E.cutPlan(s, '2026-12', 3);
+  var cp = E.recortes(s, '2026-12', 3);
   var row = cp.rows.filter(function (r) { return r.id === '4.1'; })[0];
   ok(!!row, 'detecta la comida rápida');
-  ok(row.unit === 'semana', 'la compara en base semanal', row.unit);
-  /* 4 compras de $30 al mes repartidas en 3 meses de 5 bloques semanales:
-     $360 / 15 bloques = $24 por bloque. Se compara contra el mismo bloque que
-     usa el semáforo semanal, para que los dos números siempre coincidan. */
-  near(row.avg, 24, 0.01, 'promedio por bloque semanal = $24');
-  near(row.cap, 10, 0.01, 'tope semanal $10');
-  near(row.recoverable, 14 * E.weeksInMonth('2026-12'), 0.05, 'recuperable = exceso semanal × semanas del mes = $70');
+  ok(row.capMes > 0, 'el tope se trae a base mensual para poder compararlo', { capMes: row.capMes });
+  near(row.avgMes, 120, 0.01, 'gasta $120 al mes: 4 compras de $30', { got: row.avgMes });
+  ok(row.veredicto === 'irreal', 'con el tope cuatro veces por debajo, el tope no es real');
 })();
 
 group('Los avisos no se repiten: un solo renglón para los excesos');
@@ -908,8 +907,12 @@ group('Cómo te fue este mes: las cuatro cifras y si cubriste la tarjeta');
 
   /* Pagar una deuda NO es perder dinero: sale de la cuenta y la deuda baja lo
      mismo. Lo que dice si ganaste o perdiste es entró menos vivir. */
-  near(r.sobro, 1885, 0.01, 'lo que de verdad avanzaste es entró menos vivir');
-  near(r.usado, 250, 0.01, 'y aparte, lo que mandaste a deuda y ahorro');
+  /* La columna tiene que cuadrar sola: todo lo que entró menos todo lo que
+     salió. Partirla en dos bloques que no suman entre sí obligaba a explicar
+     el desfase en un párrafo, y un resumen que necesita un párrafo no cuadra. */
+  near(r.salio, 1965, 0.01, 'salió: vivir + deuda + ahorro');
+  near(r.queda, 1635, 0.01, 'y la diferencia es lo que entró menos lo que salió');
+  ok(Math.abs(r.entro - r.salio - r.queda) < 0.01, 'la columna cuadra sola');
 
   /* Lo que él preguntó: ¿las cubrí todas? Pagar el mínimo puntual no basta. */
   var visa = r.tarjetas.filter(function (x) { return x.id === 'visa_macu'; })[0];
@@ -930,11 +933,16 @@ group('Cómo te fue este mes: las cuatro cifras y si cubriste la tarjeta');
     { id: 'd', date: '2026-12-22', amount: 300, subId: '11.1', merchant: 'X', account: 'macu_checking', type: 'saving' }
   ];
   var c = E.resumenMes(col, '2026-12');
-  ok(c.sobro > 0, 'el mes salió BIEN aunque la caja quede negativa', { sobro: c.sobro, caja: c.queda });
-  near(c.sobro, 1500, 0.01, 'avanzó lo que entró menos lo que vivió');
-  near(c.delBanco, 800, 0.01, 'y lo que puso de más salió del banco, no de deuda nueva');
-  ok(c.sinUsar === 0, 'no le sobró nada en la cuenta');
-  ok(c.queda < 0, 'la caja sí baja, pero eso es otra cosa y va aparte', { caja: c.queda });
+  near(c.salio, 4800, 0.01, 'salió más de lo que entró');
+  near(c.deAhorros, 800, 0.01, 'y la diferencia salió del dinero que ya tenía guardado');
+  ok(c.sobrante === 0, 'no le sobró nada en la cuenta');
+  ok(Math.abs(c.entro - c.salio - c.queda) < 0.01, 'y aun así la columna cuadra');
+
+  /* La pregunta de fondo: ¿da el sueldo en un mes sin cheque extra? */
+  ok(c.normal.cheques === 4, 'el mes normal es el de 4 cheques, no el de 5');
+  near(c.normal.ingreso, 4 * c.normal.cheque, 0.01, 'su ingreso normal son 4 cheques promedio');
+  ok(c.normal.queda === E.r2(c.normal.ingreso - c.normal.vivir - c.normal.minimos),
+     'y lo que queda es ese ingreso menos vivir menos los mínimos', { queda: c.normal.queda });
 
   /* Un mes de verdad malo: hay que decir DÓNDE se fue de más. */
   var mal = S.emptyState();
@@ -957,6 +965,63 @@ group('Cómo te fue este mes: las cuatro cifras y si cubriste la tarjeta');
   var r2c = E.resumenMes(st, '2026-12');
   ok(r2c.todasCubiertas, 'pagando más de lo cargado, cubiertas');
   near(r2c.bajo, 250, 0.01, 'y la deuda baja esa diferencia', { got: r2c.bajo });
+})();
+
+group('"Subió este mes" solo si de verdad se midió el mes pasado');
+(function () {
+  var st = S.emptyState();
+  /* Captura saldo SOLO de este mes. El mes pasado no tiene medición, así que
+     debtBalanceAt cae al saldo de arranque del plan — que puede ser de hace
+     medio año. Restarle eso y anunciar "subió un dineral este mes" inventa un
+     salto que nunca pasó, justo en un mes en que pagó de más. */
+  st.debtSnapshots = [{ debtId: 'visa_macu', month: '2026-12', balance: 16000 }];
+  var h = E.householdDebt(st, '2026-12');
+  ok(h.change > 0, 'la diferencia existe', { change: h.change });
+  ok(!h.changeIsMonth, 'pero NO se puede llamar "de este mes"');
+  ok(!h.changeAllSnapshots, 'porque lo que compara no es una medición');
+
+  /* Con los dos meses medidos para esa deuda, esa fila ya es real; pero el
+     total sigue arrastrando las demás, que no se midieron. */
+  st.debtSnapshots.push({ debtId: 'visa_macu', month: '2026-11', balance: 15000 });
+  var h2 = E.householdDebt(st, '2026-12');
+  var visa = h2.rows.filter(function (r) { return r.id === 'visa_macu'; })[0];
+  ok(visa.change === 1000 && visa.previousIsSnapshot, 'la fila medida sí dice su cambio real');
+  ok(!h2.changeIsMonth, 'el total no, mientras queden deudas sin medir');
+})();
+
+group('El colchón y el mes normal salen de lo que gasta, no de sus topes');
+(function () {
+  var st = S.emptyState();
+  function t(d, a, sub) {
+    st.transactions.push({ id: d + sub + a, date: d, amount: a, subId: sub, merchant: 'X',
+                           account: 'macu_checking', type: 'expense' });
+  }
+  ['2026-10', '2026-11'].forEach(function (m) { t(m + '-05', 1200, '2.1'); t(m + '-10', 500, '3.1'); });
+  [3, 10, 17, 24, 31].forEach(function (d) {
+    st.transactions.push({ id: 'i' + d, date: '2026-12-' + String(d).padStart(2, '0'), amount: 900,
+                           subId: '1.1', merchant: 'X', account: 'macu_checking', type: 'income' });
+  });
+
+  var v = E.vivirTipico(st, '2026-12');
+  near(v.monto, 1700, 0.01, 'vivir sale del promedio de sus meses reales', { got: v.monto });
+  ok(v.meses === 2 && v.real, 'y dice de cuántos meses lo sacó');
+
+  /* La suma de los topes no es el mes de nadie: unos quedan muy por debajo de
+     lo que gasta y otros muy por encima. El colchón salía más alto que lo que
+     gana en un mes bueno, y así nunca se alcanza. */
+  var cf = E.cashflow(st, '2026-12');
+  var c = E.cashPosition(st, '2026-12');
+  near(c.cushion, E.r2(1700 + cf.plan.debtMin), 0.01, 'el colchón es su gasto real más los mínimos');
+  ok(c.cushion < E.r2(cf.plan.operatingMax + cf.plan.debtMin), 'y queda por debajo de la suma de los topes');
+
+  /* La pregunta que no estaba en ningún lado: ¿da el sueldo en un mes sin
+     cheque extra? Diciembre trae 5 cheques y eso tapa el hueco. */
+  var n = E.mesNormal(st, '2026-12');
+  ok(n.cheques === 4, 'el mes normal es el de 4 cheques', { got: n.cheques });
+  near(n.cheque, 900, 0.01, 'con su cheque promedio');
+  near(n.ingreso, 3600, 0.01, 'eso es lo que entra en un mes normal');
+  near(n.queda, E.r2(3600 - 1700 - n.minimos), 0.01, 'menos vivir y menos los mínimos');
+  ok(n.ingreso < E.resumenMes(st, '2026-12').entro, 'y es menos que este mes de 5 cheques');
 })();
 
 console.log('\n' + '═'.repeat(60));

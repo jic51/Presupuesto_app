@@ -195,9 +195,21 @@
         '<div class="tile"><div class="lab">En tus cuentas</div><div class="val">' + M(caja.total) + '</div>' +
           '<div class="hint">' + (caja.unknown ? caja.unknown + ' cuenta(s) sin saldo capturado' : 'todas capturadas') + '</div></div>' +
         '<div class="tile"><div class="lab">Deuda del hogar</div><div class="val neg">' + M(caja.debt) + '</div><div class="hint">lo de los dos, Antonella y Jose</div></div>' +
-        '<div class="tile ' + (caja.net < 0 ? 'alarm' : '') + '"><div class="lab">Neto</div><div class="val ' + U.cls(caja.net) + '">' + U.signed(caja.net) + '</div>' +
-          '<div class="hint">lo que tienes menos lo que deben</div></div>' +
-        '<div class="tile"><div class="lab">Colchón de un mes</div><div class="val">' + M(caja.cushion) + '</div>' +
+        '<div class="tile ' + (caja.net < 0 ? 'alarm' : '') + '"><div class="lab">Si pagaras todo hoy' +
+          U.info('Es el dinero de tus cuentas menos toda la deuda. En negativo quiere decir que, si hoy vaciaras ' +
+                 'las cuentas para pagar, seguirías debiendo esa cantidad. No es un gasto ni algo que pasó este ' +
+                 'mes: es la foto de dónde estás parado. Sube cada vez que pagas deuda o ahorras.',
+                 'Qué es este número') + '</div>' +
+          '<div class="val ' + U.cls(caja.net) + '">' + U.signed(caja.net) + '</div>' +
+          '<div class="hint">' + (caja.net < 0 ? 'te seguiría faltando eso' : 'te sobraría eso') + '</div></div>' +
+        '<div class="tile"><div class="lab">Un mes completo' +
+          U.info('Todo lo que tienes que pagar en un mes: ' + M(caja.cushionVivir) + ' de vivir' +
+                 (caja.cushionReal ? ' (lo que de verdad gastaste en tus últimos ' + caja.cushionMeses + ' mes(es))'
+                                   : ' (la suma de tus topes, porque aún no hay meses capturados)') +
+                 ' más ' + M(caja.cushionMinimos) + ' de mínimos de deuda. Es lo que necesitarías tener guardado ' +
+                 'para aguantar un mes sin que entre un solo cheque.',
+                 'Qué es este número') + '</div>' +
+          '<div class="val">' + M(caja.cushion) + '</div>' +
           '<div class="hint">' + (caja.total >= caja.cushion ? 'lo tienes cubierto' : 'te faltan ' + M(E.r2(caja.cushion - caja.total))) + '</div></div>' +
       '</div>' +
       '<div class="tscroll"><table><thead><tr><th>Cuenta</th><th class="num">Saldo</th></tr></thead><tbody>' + cajaRows + '</tbody></table></div>' +
@@ -220,8 +232,25 @@
     return cajaCard +
       '<div class="card"><h2>Deuda del hogar' +
       '<span class="mut sm">' + (hogar.change == null ? 'aún no hay mes anterior para comparar'
-        : hogar.change > 0.01 ? 'subió ' + M(hogar.change) + ' este mes'
-        : hogar.change < -0.01 ? 'bajó ' + M(-hogar.change) + ' este mes' : 'igual que el mes pasado') + '</span></h2>' +
+        /* "subió un dineral este mes" en un mes en que pagó de más: el número
+           comparaba el saldo capturado de hoy contra el saldo de ARRANQUE del
+           plan, que puede ser de hace medio año. Eso no pasó este mes. */
+        : (function () {
+            var cuando = hogar.changeIsMonth ? ' este mes'
+                       : hogar.changeAllSnapshots && hogar.changeFrom ? ' desde ' + esc(E.monthLabel(hogar.changeFrom))
+                       : ' contra el saldo de arranque';
+            return hogar.change > 0.01 ? 'subió ' + M(hogar.change) + cuando
+                 : hogar.change < -0.01 ? 'bajó ' + M(-hogar.change) + cuando
+                 : 'igual que el mes pasado';
+          })()) + '</span></h2>' +
+      (hogar.change != null && !hogar.changeIsMonth
+        ? '<p class="sm mut" style="margin:0 0 .6rem"><b>Esto no es lo que gastaste este mes.</b> ' +
+          (hogar.changeAllSnapshots
+            ? 'Es la diferencia contra la última vez que capturaste saldos, que fue hace más de un mes.'
+            : 'Es la diferencia contra el saldo con el que arrancó el plan, que puede ser de hace meses: ' +
+              'parte de esa subida ya existía antes de este mes.') +
+          ' Captura los saldos todos los meses y este número pasa a ser el del mes.</p>'
+        : '') +
       '<div class="val" style="font-size:1.8rem">' + M(hogar.total) + '</div>' +
       '<p class="sm">' + (porDueno || 'Sin saldos capturados') +
       (hogar.unknown ? ' · <span class="mut">' + hogar.unknown + ' sin saldo capturado</span>' : '') + '</p>' +
@@ -273,6 +302,15 @@
       '</div>' +
 
       '<div class="card"><h2>Tabla mes a mes <span class="mut sm">el excedente de un mes sin deuda se va al ahorro, no se pierde</span></h2>' +
+      /* La explicación estaba debajo de 37 filas, donde nadie llega. Las dos
+         preguntas que hace esta tabla al verla se contestan antes de verla. */
+      '<p class="sm mut" style="margin:0 0 .7rem">La columna <b>Presupuesto</b> es el mismo número todos los meses ' +
+      'porque es el plan: lo que calculaste que puedes mandar a deudas cada mes. No cambia solo; cambia cuando ' +
+      'cambias tus topes o tu ingreso. La etiqueta de al lado dice si ese mes cuadra: ' +
+      '<span class="badge b-warn">ajustado</span> cuadra si te quedas cerca del mínimo de tus topes, y ' +
+      '<span class="badge b-over">faltan $X</span> es que <b>no alcanza ni gastando el mínimo</b> — sale desde el ' +
+      'primer mes porque los pagos mínimos de todas tus deudas juntas ya pasan ese presupuesto. ' +
+      'Pasa el cursor por encima de una fila para ver las cuentas.</p>' +
       '<div class="tscroll" style="max-height:620px;overflow-y:auto"><table><thead><tr>' +
       '<th>Mes</th><th class="num">Presupuesto</th>' + SERIES.map(function (s) { return '<th class="num">' + esc(s.label) + '</th>'; }).join('') +
       '<th class="num">Interés</th><th class="num">Pagado</th><th class="num">Deuda total</th><th class="num">Ahorro acum.</th>' +
@@ -285,13 +323,7 @@
             ? '; su mínimo de ' + M(am.schedule[0].minReserved) + '/mes sí está apartado.'
             : ', y tampoco sabemos su pago mínimo, así que no hay nada apartado para ellas.') + '</span>'
         : '') + '</p>' +
-      /* La columna Presupuesto confundía: el número es lo que va a deudas, pero
-         la etiqueta de al lado habla del mes entero. Hay que decirlo. */
-      '<p class="sm mut" style="margin-top:.5rem">La columna <b>Presupuesto</b> es lo que ese mes se va a deudas: ' +
-      'los mínimos más lo que sobre. La etiqueta de al lado es cómo queda el mes completo — ' +
-      '<span class="badge b-warn">ajustado</span> es que cuadra si te quedas cerca del mínimo de tus topes, y ' +
-      '<span class="badge b-over">faltan $X</span> es que no alcanza ni gastando el mínimo. ' +
-      'Pasa el cursor por encima para ver las cuentas.</p></div>';
+      '</div>';
   }
 
   /* El resultado de la simulación, en frases, no en una tabla de números

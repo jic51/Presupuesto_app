@@ -673,3 +673,55 @@ tarjeta, y el texto lo dice así, remitiendo a la lista de categorías de arriba
 
 Y si sobra y no se usa, también lo dice, con el recordatorio de mandarlo a
 *10.5 Abono extraordinario*.
+
+## Ronda 23 — 29-dic-2026 · el resumen que no cuadraba
+
+**143. Dos bloques que no sumaban entre sí.** La tarjeta mostraba un subtotal
+arriba y otro abajo, y los dos no cuadraban; el desfase se explicaba en un
+párrafo. Un resumen que necesita un párrafo para cuadrar no cuadra. Y el
+encabezado podía anunciar un sobrante en un mes donde salió más de lo que
+entró.
+
+Ahora es **una sola columna**: entradas arriba, salidas abajo, y la diferencia
+con su nombre. Cuando sale más de lo que entra, el renglón se llama **TE FALTÓ**
+y el texto dice que esa diferencia salió del saldo que ya había en las cuentas.
+Hay una prueba que verifica que la columna cuadra sola.
+
+**144. Faltaba la cuenta del mes típico.** Un mes con cinco días de pago da un
+resultado mejor que la mayoría de los meses, que tienen cuatro. La tarjeta hace
+ahora esa segunda cuenta: cheque promedio × días de pago típicos, menos el
+gasto real de vivir, menos los mínimos de deuda. El gasto de vivir sale del
+promedio de los meses capturados, no de la suma de los topes.
+
+**145. "Tu deuda" cuando solo eran las tarjetas.** La tabla compara cargos
+contra pagos, y los préstamos no admiten cargos, así que quedan fuera. El texto
+decía "tu deuda" y no cuadraba con el total de la pestaña de deudas. Ahora dice
+**"tus tarjetas"** y remite al resto.
+
+**146. El cambio de deuda se medía contra el saldo de arranque.** Cuando el mes
+anterior no tiene saldo capturado, `debtBalanceAt` cae al saldo inicial del
+plan, que puede ser muy anterior. Restarlo y rotularlo *este mes* inventa un
+salto que no ocurrió en ese mes.
+
+Ahora `householdDebt` expone `previousIsSnapshot`, `changeIsMonth` y
+`changeAllSnapshots`, y solo se dice *este mes* cuando todo lo comparado es una
+medición real del mes anterior. Si no, se nombra el punto de comparación y
+debajo se aclara qué mide.
+
+**147. El colchón sumaba topes.** Los topes no describen ningún mes real: unos
+quedan por debajo del gasto y otros por encima, y la suma salía por encima de
+un mes completo de ingreso. Ahora `cashPosition` usa `vivirTipico` —el promedio
+de los meses con movimientos capturados— más los mínimos, y la burbuja dice de
+cuántos meses salió.
+
+**148. "Neto" no se explicaba.** Pasa a llamarse **"Si pagaras todo hoy"**, con
+una burbuja que explica que es el saldo de las cuentas menos la deuda total,
+que en negativo es lo que quedaría debiendo, y que no es un gasto del mes.
+
+**149. La tabla mes a mes se explicaba debajo de 37 filas.** Las dos preguntas
+que genera —por qué el presupuesto es el mismo cada mes y por qué marca
+*faltan* desde el primero— se contestan ahora **encima** de la tabla.
+
+**150. Retirado `cutPlan`.** La UI ya usa `recortes`; `cutPlan` solo conservaba
+el concepto de *recuperable* descartado en la ronda 21. Sus dos pruebas se
+reescribieron contra `recortes`.

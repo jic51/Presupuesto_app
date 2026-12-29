@@ -120,58 +120,70 @@
      ---------------------------------------------------------------- */
   function resumenMes(state, mKey) {
     var r = E.resumenMes(state, mKey);
-    if (!r.entro && !r.vivir && !r.deuda) return '';
+    if (!r.entro && !r.salio) return '';
+    var n = r.normal;
 
-    var paso = function (lab, val, cls2, nota) {
+    var fila = function (lab, val, cls2, nota) {
       return '<tr><td>' + esc(lab) + '</td>' +
              '<td class="num b ' + (cls2 || '') + '">' + val + '</td>' +
              '<td class="xs mut">' + esc(nota || '') + '</td></tr>';
     };
 
-    /* Primero la única resta que dice si ganaste o perdiste: lo que entró
-       menos lo que se fue en vivir. Los pagos de deuda NO van aquí: el dinero
-       sale de la cuenta y la deuda baja lo mismo, no se pierde nada. */
-    var ganaste = r.sobro >= 0;
+    /* Una sola columna y que cuadre. Todo lo que entró, todo lo que salió, y
+       la diferencia con su nombre. El intento anterior partía la cuenta en dos
+       bloques que no sumaban entre sí y el desfase había que explicarlo en un
+       párrafo; un resumen que necesita un párrafo para cuadrar no cuadra. */
+    var falto = r.deAhorros > 0;
     var flujo = '<table><tbody>' +
-      paso('Entró', M(r.entro), 'pos', 'todo lo que de verdad ganaste') +
-      paso('− Viviste con', M(r.vivir), '', 'renta, luz, súper, gasolina, salidas') +
-      '<tr class="tot"><td>' + (ganaste ? 'TE SOBRÓ' : 'TE FALTÓ') + '</td>' +
-      '<td class="num b ' + (ganaste ? 'pos' : 'neg') + '">' + signed(r.sobro) + '</td>' +
-      '<td class="xs mut">' + (ganaste ? 'esto es lo que de verdad avanzaste este mes'
-                                       : 'gastaste más de lo que entró') + '</td></tr>' +
-      '</tbody></table>';
+      fila('Entró', M(r.entro), 'pos', 'todo lo que ganaste este mes') +
+      '<tr><td colspan="3" class="xs mut" style="padding-top:.5rem">Y salió:</td></tr>' +
+      fila('Vivir', M(r.vivir), '', 'renta, luz, súper, gasolina, salidas') +
+      (r.deuda ? fila('Pagar deudas', M(r.deuda), '', 'tarjetas y préstamos') : '') +
+      (r.ahorro ? fila('Guardar', M(r.ahorro), '', 'lo apartaste, sigue siendo tuyo') : '') +
+      fila('Salió en total', M(r.salio), '', '') +
+      '<tr class="tot"><td>' + (falto ? 'TE FALTÓ' : 'TE SOBRÓ') + '</td>' +
+      '<td class="num b ' + (falto ? 'neg' : 'pos') + '">' + signed(r.queda) + '</td>' +
+      '<td class="xs mut">' + (falto ? 'salió más de lo que entró' : 'se quedó en tu cuenta') + '</td></tr>' +
+      '</tbody></table>' +
+      (falto
+        ? '<p class="sm" style="margin:.5rem 0 0">Pagaste <b>' + M(r.salio) + '</b> y solo entraron <b>' + M(r.entro) +
+          '</b>. Los <b class="neg">' + M(r.deAhorros) + '</b> que faltaron <b>salieron del dinero que ya tenías ' +
+          'guardado</b>. No es deuda nueva, pero tampoco apareció solo: tu ahorro bajó eso.</p>'
+        : '<p class="sm" style="margin:.5rem 0 0">Entró más de lo que salió: <b class="pos">' + M(r.sobrante) +
+          '</b> se quedó en tu cuenta. Si no lo vas a necesitar, mándalo a <b>10.5 Abono extraordinario</b>.</p>');
 
-    /* Y después, a dónde se fue ese dinero. Separado, porque es otra pregunta. */
-    var destino = (r.usado > 0 || r.sinUsar > 0)
-      ? '<h3 class="sm" style="margin:1rem 0 .3rem">¿Y a dónde fue?</h3>' +
-        '<table><tbody>' +
-        (r.deuda ? paso('Pagaste a deudas', M(r.deuda), '',
-                        r.bajo > 0 ? 'tu deuda bajó ' + M(r.bajo) : 'tarjetas y préstamos') : '') +
-        (r.ahorro ? paso('Ahorraste', M(r.ahorro), '', 'lo apartaste, sigue siendo tuyo') : '') +
-        (r.sinUsar > 0 ? paso('Se quedó en la cuenta', M(r.sinUsar), 'pos',
-                              'disponible: mándalo a 10.5 Abono extraordinario') : '') +
-        '</tbody></table>' +
-        /* Este párrafo solo tiene sentido en un mes que cerró bien. En un mes
-           en que gastaste más de lo que entró, decir "es tu colchón pagando
-           deuda" sería mentira: lo que no alcanzó se quedó cargado. */
-        (ganaste && r.delBanco > 0
-          ? '<p class="sm" style="margin:.5rem 0 0">Mandaste <b>' + M(r.usado) + '</b> a deuda y ahorro, que es ' +
-            '<b>' + M(r.delBanco) + '</b> más de lo que te sobró: esa diferencia salió del dinero que ya tenías ' +
-            'en el banco. <b class="pos">No es deuda nueva</b> — es tu colchón pagando deuda. ' +
-            'Está bien si el colchón aguanta; revísalo en Deudas y simulador.</p>'
-          : !ganaste
-          ? '<p class="sm" style="margin:.5rem 0 0">Gastaste <b class="neg">' + M(-r.sobro) + '</b> más de lo que entró. ' +
-            'Ese dinero salió de lo que ya tenías en el banco, o se quedó cargado en la tarjeta' +
-            (r.subio > 0 ? ': tu deuda subió <b class="neg">' + M(r.subio) + '</b> este mes.' : '.') +
-            ' Arriba está en qué categorías se fue de más.</p>'
-          : '')
-      : '';
+    /* La pregunta de fondo, y la que no estaba en ningún lado: ¿da el sueldo?
+       Un mes de 5 cheques disfraza el problema. El mes normal es el de 4. */
+    var alcanza = n.queda >= 0;
+    var normal = '<h3 class="sm" style="margin:1.1rem 0 .3rem">¿Y en un mes normal?' +
+      info('Este mes tuvo ' + (r.entro > n.ingreso ? '5' : '4') + ' días de pago, pero la mayoría del año son meses de ' +
+           n.cheques + '. Esta cuenta usa tu cheque promedio (' + M(n.cheque) + '), lo que de verdad gastas en vivir ' +
+           (n.vivirReal ? 'según tus últimos ' + n.vivirMeses + ' mes(es) capturados' : 'según tus topes') +
+           ', y los mínimos de tus deudas. Es la cuenta que dice si el sueldo da o no da.',
+           'De dónde sale esta cuenta') + '</h3>' +
+      '<table><tbody>' +
+      fila(n.cheques + ' cheques de ' + M(n.cheque), M(n.ingreso), 'pos', 'un mes sin el cheque extra') +
+      fila('− Vivir', M(n.vivir), '', n.vivirReal ? 'lo que gastas de verdad' : 'la suma de tus topes') +
+      fila('− Mínimos de deuda', M(n.minimos), '', 'lo que no se puede dejar de pagar') +
+      '<tr class="tot"><td>' + (alcanza ? 'TE QUEDA' : 'TE FALTA') + '</td>' +
+      '<td class="num b ' + (alcanza ? 'pos' : 'neg') + '">' + signed(n.queda) + '</td>' +
+      '<td class="xs mut">' + (alcanza ? 'para abonar de más a la deuda' : 'cada mes de ' + n.cheques + ' cheques') + '</td></tr>' +
+      '</tbody></table>' +
+      '<p class="sm" style="margin:.5rem 0 0">' +
+        (alcanza
+          ? 'El sueldo da: en un mes normal te quedan <b class="pos">' + M(n.queda) + '</b> libres después de vivir y ' +
+            'de los mínimos. Ahí está lo que puedes abonar de más sin tocar el ahorro.'
+          : '<b class="neg">En un mes normal no alcanza.</b> Con ' + n.cheques + ' cheques, vivir y los mínimos se llevan ' +
+            '<b>' + M(E.r2(n.vivir + n.minimos)) + '</b> y solo entran <b>' + M(n.ingreso) + '</b>: faltan <b class="neg">' +
+            M(-n.queda) + '</b>. Los meses de 5 cheques tapan el hueco, y el ahorro tapa el resto — por eso baja. ' +
+            'Esto no se arregla gastando menos en el súper: el hueco es más grande que el súper entero. ' +
+            'Se arregla con más ingreso, o bajando los mínimos (refinanciar), o las dos.') + '</p>';
 
     /* Si el mes salió mal, dónde. Un número en rojo sin culpable no se corrige. */
-    var culpables = (!ganaste && r.excedidas.length)
-      ? '<h3 class="sm" style="margin:1rem 0 .3rem">Dónde se fue de más' +
-        info('Son las categorías que pasaron su tope este mes, de mayor a menor. ' +
-             'No todas se pueden recortar igual, pero estas son las que movieron la aguja.',
+    var culpables = (falto && r.excedidas.length)
+      ? '<h3 class="sm" style="margin:1.1rem 0 .3rem">Dónde te pasaste del tope' +
+        info('Las categorías que pasaron su tope este mes, de mayor a menor. Ojo: pasarte del tope no es ' +
+             'la causa de que faltara dinero si el hueco es más grande que todo lo que te pasaste.',
              'Qué es esta lista') + '</h3>' +
         '<div class="tscroll"><table><thead><tr><th>Categoría</th><th class="num">Gastaste</th>' +
         '<th class="num">Tu tope</th><th class="num">De más</th></tr></thead><tbody>' +
@@ -181,17 +193,23 @@
             '<td class="num b neg">+' + M(x.over) + '</td></tr>';
         }).join('') +
         (r.excedidas.length > 6 ? '<tr><td colspan="4" class="xs mut">y ' + (r.excedidas.length - 6) + ' más</td></tr>' : '') +
-        '</tbody></table></div>'
+        '</tbody></table></div>' +
+        (r.totalExceso < r.deAhorros
+          ? '<p class="sm mut" style="margin:.5rem 0 0">Aunque hubieras cumplido todos tus topes al pie de la letra, ' +
+            'solo habrías ahorrado ' + M(r.totalExceso) + ' de los ' + M(r.deAhorros) + ' que faltaron.</p>'
+          : '')
       : '';
 
+    /* Tarjetas: lo que cargaste contra lo que pagaste. Esto NO es la deuda
+       entera —los préstamos van aparte—, así que no puede decir "tu deuda". */
     var tarjetas = r.tarjetas.length
-      ? '<h3 class="sm" style="margin:1rem 0 .3rem">¿Cubriste lo que cargaste?' +
-        info('Pagar el mínimo a tiempo no basta para que la deuda baje: si cargas $500 y pagas $400, ' +
-             'tu deuda sube $100 ese mes aunque no te retrasaras en nada. Esto compara las dos cifras ' +
-             'tarjeta por tarjeta. Lo único que baja una deuda es pagar más de lo que cargas.',
+      ? '<h3 class="sm" style="margin:1.1rem 0 .3rem">¿Cubriste lo que cargaste?' +
+        info('Solo las TARJETAS: lo que cargaste en el mes contra lo que les pagaste. Los préstamos no salen aquí ' +
+             'porque no se les puede cargar nada. Si cargas $500 y pagas $400, esa tarjeta sube $100 ese mes ' +
+             'aunque hayas pagado el mínimo puntual. Lo único que baja una tarjeta es pagarle más de lo que le cargas.',
              'Por qué esto importa más que el mínimo') + '</h3>' +
         '<div class="tscroll"><table><thead><tr><th>Tarjeta</th><th class="num">Cargaste</th>' +
-        '<th class="num">Pagaste</th><th class="num">Tu deuda</th></tr></thead><tbody>' +
+        '<th class="num">Pagaste</th><th class="num">Esa tarjeta</th></tr></thead><tbody>' +
         r.tarjetas.map(function (t) {
           return '<tr><td>' + esc(t.name) +
             (t.compras ? '<br><span class="xs mut">' + t.compras + ' compra' + (t.compras > 1 ? 's' : '') + '</span>' : '') + '</td>' +
@@ -204,20 +222,23 @@
         }).join('') + '</tbody></table></div>' +
         '<p class="sm" style="margin:.5rem 0 0">' +
           (r.todasCubiertas
-            ? (r.bajo > 0 ? '<b class="pos">Las cubriste todas</b> y tu deuda bajó <b class="pos">' + M(r.bajo) + '</b> este mes.'
-                          : '<b class="pos">Las cubriste todas:</b> tu deuda no subió este mes.')
-            : '<b class="neg">Tu deuda subió ' + M(r.subio) + ' este mes.</b> Para que no suba, lo que cargues ' +
-              'en cada tarjeta tiene que volver antes de que cierre el mes.') + '</p>'
+            ? (r.bajo > 0 ? '<b class="pos">Las cubriste todas</b> y entre todas tus tarjetas bajaron <b class="pos">' +
+                            M(r.bajo) + '</b> este mes.'
+                          : '<b class="pos">Las cubriste todas:</b> ninguna tarjeta subió este mes.')
+            : '<b class="neg">Tus tarjetas subieron ' + M(r.subio) + ' este mes.</b> Para que no suban, lo que cargues ' +
+              'en cada una tiene que volver antes de que cierre el mes.') +
+          ' <span class="mut">Los préstamos no entran en esta tabla; su saldo está en Deudas y simulador.</span></p>'
       : '';
 
     return '<div class="card"><h2>Cómo te fue en ' + esc(E.monthLabel(mKey)) +
-      info('Primero la única resta que dice si ganaste o perdiste: lo que entró menos lo que se fue en vivir. ' +
-           'Los pagos de deuda no van en esa resta, porque pagar una deuda no es perder dinero: sale de tu ' +
-           'cuenta y la deuda baja lo mismo. Eso va aparte, en "¿y a dónde fue?".',
-           'Por qué los pagos de deuda van aparte') +
-      '<span class="mut sm">lo que ganaste contra lo que se fue</span></h2>' +
-      flujo + culpables + destino + tarjetas + '</div>';
+      info('Todo lo que entró y todo lo que salió, en una sola columna que cuadra. Si salió más de lo que entró, ' +
+           'la diferencia vino de tus cuentas: dinero que ya tenías. Abajo, la misma cuenta para un mes normal, ' +
+           'que es la que dice si el sueldo da.',
+           'Qué es esta tarjeta') +
+      '<span class="mut sm">todo lo que entró contra todo lo que salió</span></h2>' +
+      flujo + normal + culpables + tarjetas + '</div>';
   }
+
 
   /* ======================= AVISOS ======================= */
   function notes(state, mKey, extra) {

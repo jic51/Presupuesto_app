@@ -207,6 +207,50 @@
      deuda, y si eso alcanzó para cubrir lo que se cargó. No son datos nuevos:
      están repartidos en cuatro pantallas distintas, y repartidos no se leen.
      ======================================================================== */
+  /* Lo que de verdad le cuesta vivir un mes, sacado de sus meses reales y no
+     de la suma de los topes. Los topes son deseos: unos quedan muy por debajo
+     de lo que gasta y otros muy por encima, así que sumarlos no da el número
+     de ningún mes suyo. Solo cuentan los meses con movimientos capturados:
+     un mes sin capturar no es un mes sin gastar. */
+  function vivirTipico(state, mKey, nMonths) {
+    var n = nMonths || 6;
+    var conDatos = {};
+    (state.transactions || []).forEach(function (t) { conDatos[monthKey(t.date)] = true; });
+    var vals = [];
+    for (var i = 1; i <= n; i++) {
+      var m = addMonths(mKey, -i);
+      if (!conDatos[m]) continue;
+      vals.push(rollup(state, m).operating.real);
+    }
+    if (!vals.length) return { monto: r2(cashflow(state, mKey).plan.operatingMax), meses: 0, real: false };
+    return { monto: r2(sum(vals, function (v) { return v; }) / vals.length), meses: vals.length, real: true };
+  }
+
+  /* ¿Alcanza un mes normal? Diciembre trae 5 cheques y eso lo disfraza: la
+     pregunta que importa es si el mes de 4 cheques —que son la mayoría— cubre
+     vivir más los mínimos de la deuda. Si no, no es un problema de gastar
+     menos: es que el ingreso no da, y hay que decirlo con todas sus letras. */
+  function mesNormal(state, mKey) {
+    var cheque = avgCheck(state);
+    var cuenta = {};
+    for (var i = 0; i < 12; i++) {
+      var m = addMonths(mKey, i);
+      var k = paydaysInMonth(m, (state.settings && state.settings.paydayWeekday != null) ? state.settings.paydayWeekday : 4).length;
+      cuenta[k] = (cuenta[k] || 0) + 1;
+    }
+    var normales = Object.keys(cuenta).sort(function (a, b) { return cuenta[b] - cuenta[a]; })[0];
+    normales = Number(normales || 4);
+    var viv = vivirTipico(state, mKey);
+    var min = r2(cashflow(state, mKey).plan.debtMin);
+    var ing = r2(normales * cheque);
+    return {
+      cheques: normales, cheque: r2(cheque), ingreso: ing,
+      vivir: viv.monto, vivirMeses: viv.meses, vivirReal: viv.real,
+      minimos: min, queda: r2(ing - viv.monto - min),
+      mesesDe5: 12 - (cuenta[normales] || 0)
+    };
+  }
+
   function resumenMes(state, mKey) {
     var ro = rollup(state, mKey);
     var act = cardActivity(state, mKey);
@@ -215,16 +259,18 @@
     var vivir   = ro.operating.real;
     var deuda   = (ro.cats.filter(function (c) { return c.id === '10'; })[0] || { real: 0 }).real;
     var ahorro  = (ro.cats.filter(function (c) { return c.id === '11'; })[0] || { real: 0 }).real;
-    /* Pagar una deuda NO es perder dinero: el dinero sale de la cuenta y la
-       deuda baja lo mismo. Lo que de verdad ganaste o perdiste en el mes es
-       lo que entró menos lo que se fue en VIVIR. Meter los pagos de deuda y
-       el ahorro en esa resta daba un número rojo —"te quedó −$1,173"— en un
-       mes en que la deuda bajó $707: decía que ibas mal cuando ibas bien. */
-    var sobro   = r2(entro - vivir);          /* lo que de verdad avanzaste */
-    var usado   = r2(deuda + ahorro);         /* a dónde lo mandaste */
-    var delBanco  = usado > sobro ? r2(usado - sobro) : 0;   /* salió de lo que ya tenías */
-    var sinUsar   = sobro > usado ? r2(sobro - usado) : 0;   /* se quedó en la cuenta */
-    var queda   = r2(entro - vivir - deuda - ahorro);        /* movimiento de caja, para quien lo busque */
+    /* Una sola columna, y que cuadre. El intento anterior partía la cuenta en
+       dos ("te sobró $1,598" arriba y "mandaste $2,771" abajo) y los dos
+       números no sumaban entre sí; había que explicar el desfase en un
+       párrafo. Un resumen que necesita un párrafo para cuadrar no cuadra.
+       Todo lo que entró arriba, todo lo que salió abajo, y la diferencia con
+       su nombre: si salió más de lo que entró, ese dinero vino de sus cuentas.
+       Es dinero que ya tenía, no deuda nueva, pero tampoco apareció solo. */
+    var salio   = r2(vivir + deuda + ahorro);
+    var queda   = r2(entro - salio);
+    var deAhorros = queda < 0 ? r2(-queda) : 0;   /* lo que tuvo que sacar */
+    var sobrante  = queda > 0 ? queda : 0;        /* lo que se quedó en la cuenta */
+    var sobro   = r2(entro - vivir);          /* compat: margen antes de deuda */
 
     /* Si el mes salió mal, hay que decir DÓNDE: un número en rojo sin un
        culpable no se puede corregir. */
@@ -261,7 +307,8 @@
 
     return {
       month: mKey, entro: entro, vivir: vivir, deuda: deuda, ahorro: ahorro, queda: queda,
-      sobro: sobro, usado: usado, delBanco: delBanco, sinUsar: sinUsar,
+      salio: salio, deAhorros: deAhorros, sobrante: sobrante, sobro: sobro,
+      normal: mesNormal(state, mKey),
       excedidas: excedidas, totalExceso: totalExceso,
       tarjetas: tarjetas, todasCubiertas: suben.length === 0 && tarjetas.length > 0,
       subio: subio, bajo: bajo, neto: r2(subio - bajo)
@@ -745,36 +792,6 @@
     return out;
   }
 
-  function cutPlan(state, mKey, nMonths) {
-    var tr = trailing(state, mKey, nMonths || 3);
-    var rows = [];
-    CFG.CATALOG.forEach(function (cat) {
-      if (['weekly', 'variable'].indexOf(cat.kind) < 0) return;
-      cat.items.forEach(function (it) {
-        if (it.kind === 'fund') return;
-        var plan = effectivePlan(state, mKey, it.id);
-        var avg = tr[it.id].avg;
-        /* Un promedio mensual no se compara contra un tope de 5 semanas:
-           en las categorías semanales todo se normaliza a semanas. */
-        var cap = plan.max, avgCmp = avg, unit = 'mes';
-        if (plan.weekly) {
-          var wAvg = r2(tr[it.id].total / tr[it.id].window.reduce(function (s2, k) { return s2 + weeksInMonth(k); }, 0));
-          cap = plan.weekly.max; avgCmp = wAvg; unit = 'semana';
-        }
-        var overUnit = r2(avgCmp - cap);
-        if (overUnit <= 0.25) return;
-        var recoverable = plan.weekly ? r2(overUnit * weeksInMonth(mKey)) : overUnit;
-        rows.push({
-          id: it.id, name: it.name, hint: it.hint, catTitle: cat.title, unit: unit,
-          avg: avgCmp, cap: cap, recoverable: recoverable
-        });
-      });
-    });
-    rows.sort(function (a, b) { return b.recoverable - a.recoverable; });
-    var totalRecoverable = sum(rows, function (r) { return r.recoverable; });
-    var sim = totalRecoverable > 0 ? whatIf(state, { extraPerMonth: totalRecoverable }) : null;
-    return { rows: rows, totalRecoverable: totalRecoverable, impact: sim };
-  }
 
   /* ========================================================================
      DE DÓNDE SACAR — con lo que YA hiciste, no con un deseo
@@ -1125,16 +1142,22 @@
     var total = r2(sum(known, function (r) { return r.balance; }));
     var deuda = householdDebt(state, mKey);
     var cf = cashflow(state, mKey);
-    /* Colchón mínimo: un mes de gasto operativo al tope + los mínimos de deuda.
-       Lo que pase de ahí es dinero parado que podría estar matando interés. */
-    var colchon = r2(cf.plan.operatingMax + cf.plan.debtMin);
+    /* Colchón mínimo: un mes completo de obligaciones. Antes sumaba el TOPE de
+       cada categoría, y los topes son deseos: unos muy por debajo de lo que
+       gasta y otros muy por encima, así que la suma no era el mes de nadie y
+       salía más alta de lo que gana en un mes bueno. Ahora usa lo que de
+       verdad gasta en sus meses capturados, más los mínimos de la deuda. */
+    var viv = vivirTipico(state, mKey);
+    var colchon = r2(viv.monto + cf.plan.debtMin);
     var cara = deuda.rows.filter(function (d) { return d.apr != null && d.balance > 0; })
       .sort(function (a, b) { return b.apr - a.apr; })[0] || null;
     var libre = r2(total - colchon);
     return {
       rows: rows, total: total, byAccount: known.length, unknown: rows.length - known.length,
       debt: deuda.total, net: r2(total - deuda.total),
-      cushion: colchon, free: libre > 0 ? libre : 0,
+      cushion: colchon, cushionVivir: viv.monto, cushionMinimos: r2(cf.plan.debtMin),
+      cushionMeses: viv.meses, cushionReal: viv.real,
+      free: libre > 0 ? libre : 0,
       costliest: cara,
       /* Lo que te cuesta al año dejar ese excedente parado, a la tasa de tu
          deuda más cara. No es una proyección: es la tasa que ya estás pagando. */
@@ -1267,6 +1290,12 @@
         id: d.id, name: d.name, owner: d.owner || 'yo',
         ownerName: (CFG.OWNERS || {})[d.owner || 'yo'] || 'Yo',
         balance: bal, previous: antes,
+        /* De cuándo es el número con el que se compara. Si el mes pasado no
+           tiene saldo capturado, debtBalanceAt cae al saldo de arranque del
+           plan, que puede ser de hace medio año: restarle eso y llamarlo
+           "subió este mes" inventa un salto que nunca pasó. */
+        previousFrom: b0 ? b0.from : null,
+        previousIsSnapshot: !!(b0 && b0.isSnapshot),
         change: (bal != null && antes != null) ? r2(bal - antes) : null,
         limit: lim,
         used: (lim && bal != null) ? r2(bal / lim * 100) : null,
@@ -1285,10 +1314,27 @@
     var conAntes = rows.filter(function (r) { return r.change != null; });
     var antesTot = r2(sum(conAntes, function (r) { return r.previous; }));
     var hoyTot   = r2(sum(conAntes, function (r) { return r.balance; }));
+    /* El cambio solo se puede llamar "de este mes" si TODO lo que se compara
+       viene del mes pasado. Si alguna fila se compara contra algo más viejo,
+       el total mide un tramo más largo y hay que decir desde cuándo. */
+    var desde = null, delMes = conAntes.length > 0, todosMedidos = conAntes.length > 0;
+    conAntes.forEach(function (r) {
+      /* El saldo de ARRANQUE no es una medición del mes pasado, aunque su mes
+         nominal caiga ahí: es la cifra con la que se montó el plan. Restarle
+         eso a un saldo capturado hoy y llamarlo "subió este mes" inventa un
+         salto que nunca ocurrió. Solo un snapshot del mes pasado lo permite. */
+      if (!r.previousIsSnapshot) { todosMedidos = false; delMes = false; }
+      else if (r.previousFrom !== prevKey) delMes = false;
+      if (r.previousFrom && (desde === null || monthDiff(r.previousFrom, desde) > 0)) desde = r.previousFrom;
+    });
+
     return {
       rows: rows, byOwner: byOwner, total: total,
       previousTotal: conAntes.length ? antesTot : null,
       change: conAntes.length ? r2(hoyTot - antesTot) : null,
+      changeFrom: desde, changeIsMonth: delMes, changeAllSnapshots: todosMedidos,
+      changeSnapshots: conAntes.filter(function (r) { return r.previousIsSnapshot; }).length,
+      changeRows: conAntes.length,
       unknown: rows.length - known.length,
       limitTotal: r2(sum(known, function (r) { return r.limit || 0; })),
       /* Solo cuenta el cupo de lo que sí tiene cupo (las tarjetas), no los préstamos */
@@ -1469,11 +1515,12 @@
     weekRange: weekRange, paydaysInMonth: paydaysInMonth, todayISO: todayISO,
     effectivePlan: effectivePlan, incomeProjection: incomeProjection, avgCheck: avgCheck,
     checksRegistered: checksRegistered, cardActivity: cardActivity, resumenMes: resumenMes,
+    mesNormal: mesNormal, vivirTipico: vivirTipico,
     debtPaymentsReal: debtPaymentsReal, debtBalanceAt: debtBalanceAt, debtDescartada: debtDescartada, debtsActivas: debtsActivas,
     apr: apr, minPay: minPay, isDebtActive: isDebtActive,
     fundMonthly: fundMonthly, fundsTotalMonthly: fundsTotalMonthly, fundsState: fundsState,
     rollup: rollup, ingresoLimpio: ingresoLimpio, cashflow: cashflow, amortize: amortize, whatIf: whatIf,
-    trailing: trailing, cutPlan: cutPlan, recortes: recortes, merchantReport: merchantReport,
+    trailing: trailing, recortes: recortes, merchantReport: merchantReport,
     possibleDuplicates: possibleDuplicates, lastEntered: lastEntered,
     crossAccountPairs: crossAccountPairs, fuelReport: fuelReport,
     householdDebt: householdDebt, cashPosition: cashPosition, ownerSplit: ownerSplit,
