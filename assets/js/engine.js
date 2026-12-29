@@ -234,7 +234,14 @@
     for (var i = 1; i <= n; i++) {
       var m = addMonths(mKey, -i);
       if (!conDatos[m]) continue;
-      meses.push({ month: m, label: monthLabel(m), total: r2(rollup(state, m).operating.real) });
+      var ro = rollup(state, m);
+      var tops = [];
+      ro.cats.forEach(function (c) {
+        if (['fixed', 'weekly', 'variable'].indexOf(c.kind) < 0) return;
+        (c.items || []).forEach(function (it) { if (it.real > 0) tops.push({ id: it.id, name: it.name, total: it.real }); });
+      });
+      tops.sort(function (a, b) { return b.total - a.total; });
+      meses.push({ month: m, label: monthLabel(m), total: r2(ro.operating.real), top: tops.slice(0, 4) });
     }
     if (!meses.length) {
       return { monto: r2(cashflow(state, mKey).plan.operatingMax), meses: 0, detalle: [],
@@ -260,11 +267,22 @@
     var ingresos = meses.map(function (x) { return r2(rollup(state, x.month).income.real); })
                         .filter(function (v) { return v > 0; });
     var ingTipico = ingresos.length ? mediana(ingresos) : 0;
-    var dudoso = ingTipico > 0 && monto > ingTipico * 1.5;
+
+    /* El ingreso importado se ensucia con el mismo error que el gasto —si una
+       línea mal leída infla una compra, otra infla un depósito—, así que
+       compararlos entre sí no detecta nada: los dos suben a la vez. Hace falta
+       un ancla que NO venga del import, y la hay: los topes que él mismo puso
+       a mano. Gastar el doble de TODO tu plan, mes tras mes, no es gastar de
+       más: es que los movimientos no son lo que dicen ser. */
+    var tope = r2(cashflow(state, mKey).plan.operatingMax);
+    var porIngreso = ingTipico > 0 && monto > ingTipico * 1.5;
+    var porTope    = tope > 0 && monto > tope * 2;
+    var dudoso = porIngreso || porTope;
 
     return {
       monto: monto, meses: base.length, detalle: meses, real: true,
-      ingresoTipico: ingTipico, dudoso: dudoso,
+      ingresoTipico: ingTipico, topePlan: tope, dudoso: dudoso,
+      motivo: dudoso ? (porTope ? 'tope' : 'ingreso') : null,
       raros: raros.map(function (x) { return { month: x.month, label: x.label, total: x.total, veces: r2(x.total / (med || 1)) }; })
     };
   }
@@ -291,6 +309,7 @@
       vivir: viv.monto, vivirMeses: viv.meses, vivirReal: viv.real,
       vivirDetalle: viv.detalle, vivirRaros: viv.raros,
       vivirDudoso: viv.dudoso, ingresoTipico: viv.ingresoTipico,
+      vivirMotivo: viv.motivo, topePlan: viv.topePlan,
       minimos: min, queda: r2(ing - viv.monto - min),
       mesesDe5: 12 - (cuenta[normales] || 0)
     };

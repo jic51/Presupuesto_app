@@ -759,3 +759,30 @@ sacada de datos malos es peor que no dar ninguna.
 **154. El número es auditable.** La fila *Vivir* trae un desplegable con los
 meses que entraron en la cuenta, uno por uno, con el mes descartado marcado.
 Nadie tiene por qué creerle a la app un número que sale de sus propios datos.
+
+## Ronda 25 — 29-dic-2026 · el ancla no podía venir del import
+
+**155. La comprobación de la ronda 24 no detectaba el caso real.** Comparaba el
+gasto típico contra el ingreso típico de esos mismos meses. Pero **el mismo
+error de import que infla una compra infla también un depósito**: si una línea
+mal leída mete un saldo donde va un monto, lo hace en los dos sentidos. Gasto e
+ingreso suben a la vez, la proporción entre ellos se mantiene, y la
+comprobación no salta. Un histórico entero inflado pasaba por sano.
+
+Hacía falta un ancla que **no venga del import**, y la hay: **los topes que el
+usuario puso a mano**. Gastar más del doble de todo el plan junto, mes tras
+mes, no es gastar de más: es que los movimientos no son lo que dicen ser.
+`vivirTipico` marca `dudoso` por cualquiera de las dos vías y reporta en
+`motivo` cuál saltó.
+
+**156. Y la mediana tampoco bastaba.** Aguanta un mes malo, no seis. Cuando el
+histórico viene inflado de punta a punta, la mediana queda tan sucia como el
+promedio. Por eso la comprobación de lógica no es un extra del caso raro: es lo
+único que separa un dato malo de una sentencia falsa.
+
+**157. Desglose por mes, para poder encontrar al culpable.** Saber que un mes
+marca una cifra imposible no sirve si no se puede ir a por el movimiento que la
+causa. Cada mes del desplegable trae ahora **sus cuatro categorías con más
+gasto**, con importes. Una categoría que se repite mes tras mes con cifras que
+no se reconocen es el error, y se ve de un vistazo en vez de abrir seis meses
+uno por uno.

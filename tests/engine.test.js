@@ -1069,6 +1069,31 @@ group('Un mes con datos basura no puede mandar en la cuenta');
   ok(v.ingresoTipico > 0, 'y se compara contra su ingreso real, no contra una cifra inventada');
   ok(!v.raros.length, 'aquí no hay un mes raro que señalar: están todos igual de mal');
   ok(E.cashPosition(todo, '2026-12').cushionDudoso, 'el colchón tampoco se puede calcular con eso');
+
+  /* El caso que de verdad se le escapó: el mismo error de import que infla una
+     compra infla también un depósito, así que el gasto y el ingreso suben a la
+     vez y compararlos entre sí no detecta nada. Hace falta un ancla que no
+     venga del import, y la hay: los topes que él puso a mano. */
+  var ambos = S.emptyState();
+  ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11'].forEach(function (m) {
+    [3, 10, 17, 24].forEach(function (d) {
+      ambos.transactions.push({ id: m + 'i' + d, date: m + '-' + String(d).padStart(2, '0'), amount: 1800,
+                                subId: '1.1', merchant: 'X', account: 'macu_checking', type: 'income' });
+    });
+    ambos.transactions.push({ id: m + 'r', date: m + '-05', amount: 1215, subId: '2.1', merchant: 'X', account: 'macu_checking', type: 'expense' });
+    ambos.transactions.push({ id: m + 's', date: m + '-10', amount: 8027, subId: '3.1', merchant: 'X', account: 'macu_checking', type: 'expense' });
+  });
+  var a = E.vivirTipico(ambos, '2026-12');
+  ok(a.monto < a.ingresoTipico * 1.5, 'contra el ingreso sucio la cuenta parece sana: por eso no bastaba');
+  ok(a.dudoso && a.motivo === 'tope', 'pero contra sus propios topes salta: gasta más del doble de TODO su plan');
+  ok(a.topePlan > 0 && a.monto > a.topePlan * 2, 'y esa es la señal', { vivir: a.monto, tope: a.topePlan });
+
+  /* Y el desglose, que es lo que permite encontrar el movimiento culpable
+     sin ir a ciegas mes por mes. */
+  var oct = a.detalle.filter(function (x) { return x.month === '2026-10'; })[0];
+  ok(oct.top && oct.top.length >= 2, 'cada mes dice en qué categorías se fue');
+  ok(oct.top[0].total >= oct.top[1].total, 'la mayor primero');
+  ok(oct.top[0].id === '3.1', 'y señala la categoría que infla el mes', { got: oct.top[0] });
 })();
 
 console.log('\n' + '═'.repeat(60));

@@ -162,10 +162,18 @@
         '<table style="margin-top:.4rem"><tbody>' +
         n.vivirDetalle.map(function (m) {
           var raro = (n.vivirRaros || []).some(function (x) { return x.month === m.month; });
-          return '<tr><td>' + esc(m.label) + (raro ? ' <span class="badge b-over">raro</span>' : '') + '</td>' +
+          /* En qué se fue ese mes. Sin esto el número es un misterio y no hay
+             forma de encontrar el movimiento que lo está inflando. */
+          var top = (m.top || []).map(function (x) {
+            return esc(x.name) + ' ' + M(x.total);
+          }).join(' · ');
+          return '<tr><td>' + esc(m.label) + (raro ? ' <span class="badge b-over">raro</span>' : '') +
+                 (top ? '<br><span class="xs mut">' + top + '</span>' : '') + '</td>' +
                  '<td class="num ' + (raro ? 'neg' : '') + '">' + M(m.total) + '</td>' +
                  '<td class="xs mut">' + (raro ? 'fuera de la cuenta' : '') + '</td></tr>';
-        }).join('') + '</tbody></table></details>'
+        }).join('') + '</tbody></table>' +
+        '<p class="xs mut" style="margin:.4rem 0 0">Debajo de cada mes están las categorías donde más se fue. ' +
+        'Si una se repite mes tras mes con una cifra que no reconoces, ahí está el problema.</p></details>'
       : '';
     /* Si la cuenta dice que vive gastando mucho más de lo que ingresa, mes
        tras mes, el error no está en cómo gasta: está en los datos. Soltar
@@ -173,13 +181,18 @@
        nada, porque suena a sentencia y no lo es. */
     var aviso = n.vivirDudoso
       ? '<div class="note danger" style="margin:.6rem 0 0"><div><b>Estos números no son de fiar todavía.</b> ' +
-        'La cuenta dice que vives con ' + M(n.vivir) + ' al mes cuando ingresas unos ' + M(n.ingresoTipico) +
-        '. Eso no se puede sostener: si fuera cierto, tu deuda habría crecido mucho más de lo que creció. ' +
-        'Lo que falla son los movimientos capturados, no tu forma de gastar.<br><br>' +
-        '<strong>Qué hacer:</strong> abre el desplegable de aquí arriba, busca el mes con la cifra más alta y ve a verlo ' +
-        'en <strong>Histórico</strong>. Lo más probable es un estado de cuenta donde el saldo de la cuenta se leyó como si ' +
-        'fuera el monto de una compra; en la pestaña <strong>Mes</strong> de ese mes, el panel de revisión te lo marca. ' +
-        'Arregla esos movimientos y esta cuenta se arregla sola.</div></div>'
+        (n.vivirMotivo === 'tope'
+          ? 'La cuenta dice que vives con ' + M(n.vivir) + ' al mes, más del doble de todo tu plan junto (' +
+            M(n.topePlan) + '). Eso no se puede sostener: si fuera cierto, tu deuda habría crecido mucho más ' +
+            'de lo que creció.'
+          : 'La cuenta dice que vives con ' + M(n.vivir) + ' al mes cuando ingresas unos ' + M(n.ingresoTipico) +
+            '. Eso no se puede sostener.') +
+        ' Lo que falla son los movimientos capturados, no tu forma de gastar.<br><br>' +
+        '<strong>Qué hacer:</strong> abre <strong>De qué meses sale este número</strong> aquí arriba. Debajo de cada mes ' +
+        'verás en qué categorías se fue. Busca la que se repite con cifras que no reconoces: ahí está el error. ' +
+        'Cambia el mes arriba, entra a esa categoría y mira los movimientos uno por uno. ' +
+        'Suele ser un estado de cuenta donde el saldo de la cuenta se leyó como el monto de una compra, ' +
+        'o el mismo estado importado dos veces. Arregla esos movimientos y esta cuenta se arregla sola.</div></div>'
       : (n.vivirRaros && n.vivirRaros.length)
       ? '<div class="note warn" style="margin:.6rem 0 0"><div><b>Hay ' + n.vivirRaros.length + ' mes(es) con un gasto que no cuadra.</b> ' +
         n.vivirRaros.map(function (x) {
