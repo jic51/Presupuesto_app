@@ -725,3 +725,37 @@ que genera —por qué el presupuesto es el mismo cada mes y por qué marca
 **150. Retirado `cutPlan`.** La UI ya usa `recortes`; `cutPlan` solo conservaba
 el concepto de *recuperable* descartado en la ronda 21. Sus dos pruebas se
 reescribieron contra `recortes`.
+
+## Ronda 24 — 29-dic-2026 · un mes malo no puede mandar en la cuenta
+
+**151. El promedio era el eslabón débil.** `vivirTipico` promediaba el gasto
+operativo de los meses capturados. Un solo mes con un dato mal importado —un
+estado de cuenta donde el saldo corriente se leyó como monto— se llevaba la
+cuenta entera: cinco meses normales y uno disparado daban un "mes típico" que
+no se parecía a ningún mes vivido, y de ahí salían tanto la fila *Vivir* del
+mes normal como el colchón.
+
+Ahora va por **mediana**. Un mes malo no la mueve. `recortes` tenía el mismo
+promedio y el mismo riesgo —prometía recortar un dinero que nunca se gastó— y
+también pasa a mediana.
+
+**152. Y el mes malo se señala, en vez de esconderse.** Un mes que se sale más
+del doble de la mediana queda **fuera de la cuenta** y se reporta aparte, con
+cuántas veces un mes normal representa, y con la instrucción de ir a buscarlo
+al histórico. La app no lo borra: eso lo decide el usuario.
+
+**153. La comprobación de lógica, para cuando la mediana tampoco salva.** Si el
+import ensució muchos meses, la mediana queda sucia también. Hay un invariante
+que no depende de los datos: **nadie gasta en vivir mucho más de lo que ingresa,
+mes tras mes, sin que la deuda explote.** `vivirTipico` compara ahora su
+mediana contra la mediana del ingreso de esos mismos meses; si la supera en más
+de 1.5×, marca `dudoso`.
+
+Con `dudoso`, la app **se calla el número** en vez de soltar una sentencia
+falsa: el renglón final dice *NO SE PUEDE CALCULAR*, el tile del colchón
+muestra *—*, y en su lugar sale qué revisar y dónde. Dar una cifra alarmante
+sacada de datos malos es peor que no dar ninguna.
+
+**154. El número es auditable.** La fila *Vivir* trae un desplegable con los
+meses que entraron en la cuenta, uno por uno, con el mes descartado marcado.
+Nadie tiene por qué creerle a la app un número que sale de sus propios datos.

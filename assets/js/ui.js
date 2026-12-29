@@ -155,6 +155,40 @@
     /* La pregunta de fondo, y la que no estaba en ningún lado: ¿da el sueldo?
        Un mes de 5 cheques disfraza el problema. El mes normal es el de 4. */
     var alcanza = n.queda >= 0;
+    /* El número de "vivir" sale de sus propios meses, así que tiene que poder
+       comprobarlo sin creerle nada a la app: aquí están los meses, uno por uno. */
+    var detalle = (n.vivirDetalle && n.vivirDetalle.length)
+      ? '<details class="sm" style="margin:.4rem 0 0"><summary>De qué meses sale este número</summary>' +
+        '<table style="margin-top:.4rem"><tbody>' +
+        n.vivirDetalle.map(function (m) {
+          var raro = (n.vivirRaros || []).some(function (x) { return x.month === m.month; });
+          return '<tr><td>' + esc(m.label) + (raro ? ' <span class="badge b-over">raro</span>' : '') + '</td>' +
+                 '<td class="num ' + (raro ? 'neg' : '') + '">' + M(m.total) + '</td>' +
+                 '<td class="xs mut">' + (raro ? 'fuera de la cuenta' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></details>'
+      : '';
+    /* Si la cuenta dice que vive gastando mucho más de lo que ingresa, mes
+       tras mes, el error no está en cómo gasta: está en los datos. Soltar
+       "te faltan $11,352 cada mes" sobre datos sucios es peor que no decir
+       nada, porque suena a sentencia y no lo es. */
+    var aviso = n.vivirDudoso
+      ? '<div class="note danger" style="margin:.6rem 0 0"><div><b>Estos números no son de fiar todavía.</b> ' +
+        'La cuenta dice que vives con ' + M(n.vivir) + ' al mes cuando ingresas unos ' + M(n.ingresoTipico) +
+        '. Eso no se puede sostener: si fuera cierto, tu deuda habría crecido mucho más de lo que creció. ' +
+        'Lo que falla son los movimientos capturados, no tu forma de gastar.<br><br>' +
+        '<strong>Qué hacer:</strong> abre el desplegable de aquí arriba, busca el mes con la cifra más alta y ve a verlo ' +
+        'en <strong>Histórico</strong>. Lo más probable es un estado de cuenta donde el saldo de la cuenta se leyó como si ' +
+        'fuera el monto de una compra; en la pestaña <strong>Mes</strong> de ese mes, el panel de revisión te lo marca. ' +
+        'Arregla esos movimientos y esta cuenta se arregla sola.</div></div>'
+      : (n.vivirRaros && n.vivirRaros.length)
+      ? '<div class="note warn" style="margin:.6rem 0 0"><div><b>Hay ' + n.vivirRaros.length + ' mes(es) con un gasto que no cuadra.</b> ' +
+        n.vivirRaros.map(function (x) {
+          return esc(x.label) + ' marca ' + M(x.total) + ', ' + x.veces + ' veces un mes normal tuyo';
+        }).join('; ') + '. Casi siempre es un estado de cuenta mal leído, donde el saldo de la cuenta ' +
+        'se tomó como si fuera el monto de una compra. Lo dejo <strong>fuera de esta cuenta</strong> para que no la ' +
+        'ensucie, pero ve a ese mes en <strong>Histórico</strong> y búscalo: mientras esté ahí, ese mes miente en ' +
+        'todos lados.</div></div>'
+      : '';
     var normal = '<h3 class="sm" style="margin:1.1rem 0 .3rem">¿Y en un mes normal?' +
       info('Este mes tuvo ' + (r.entro > n.ingreso ? '5' : '4') + ' días de pago, pero la mayoría del año son meses de ' +
            n.cheques + '. Esta cuenta usa tu cheque promedio (' + M(n.cheque) + '), lo que de verdad gastas en vivir ' +
@@ -163,13 +197,19 @@
            'De dónde sale esta cuenta') + '</h3>' +
       '<table><tbody>' +
       fila(n.cheques + ' cheques de ' + M(n.cheque), M(n.ingreso), 'pos', 'un mes sin el cheque extra') +
-      fila('− Vivir', M(n.vivir), '', n.vivirReal ? 'lo que gastas de verdad' : 'la suma de tus topes') +
+      fila('− Vivir', M(n.vivir), '',
+           n.vivirReal ? 'el mes de en medio de tus últimos ' + n.vivirMeses : 'la suma de tus topes') +
       fila('− Mínimos de deuda', M(n.minimos), '', 'lo que no se puede dejar de pagar') +
-      '<tr class="tot"><td>' + (alcanza ? 'TE QUEDA' : 'TE FALTA') + '</td>' +
-      '<td class="num b ' + (alcanza ? 'pos' : 'neg') + '">' + signed(n.queda) + '</td>' +
-      '<td class="xs mut">' + (alcanza ? 'para abonar de más a la deuda' : 'cada mes de ' + n.cheques + ' cheques') + '</td></tr>' +
-      '</tbody></table>' +
-      '<p class="sm" style="margin:.5rem 0 0">' +
+      /* Con datos sucios este renglón sería una sentencia falsa. Mejor decir
+         que no se puede calcular que dar un número que asusta y no es cierto. */
+      (n.vivirDudoso
+        ? '<tr class="tot"><td>NO SE PUEDE CALCULAR</td><td class="num b mut">—</td>' +
+          '<td class="xs mut">hay que arreglar los datos primero</td></tr>'
+        : '<tr class="tot"><td>' + (alcanza ? 'TE QUEDA' : 'TE FALTA') + '</td>' +
+          '<td class="num b ' + (alcanza ? 'pos' : 'neg') + '">' + signed(n.queda) + '</td>' +
+          '<td class="xs mut">' + (alcanza ? 'para abonar de más a la deuda' : 'cada mes de ' + n.cheques + ' cheques') + '</td></tr>') +
+      '</tbody></table>' + detalle + aviso +
+      (n.vivirDudoso ? '' : '<p class="sm" style="margin:.5rem 0 0">' +
         (alcanza
           ? 'El sueldo da: en un mes normal te quedan <b class="pos">' + M(n.queda) + '</b> libres después de vivir y ' +
             'de los mínimos. Ahí está lo que puedes abonar de más sin tocar el ahorro.'
@@ -177,7 +217,7 @@
             '<b>' + M(E.r2(n.vivir + n.minimos)) + '</b> y solo entran <b>' + M(n.ingreso) + '</b>: faltan <b class="neg">' +
             M(-n.queda) + '</b>. Los meses de 5 cheques tapan el hueco, y el ahorro tapa el resto — por eso baja. ' +
             'Esto no se arregla gastando menos en el súper: el hueco es más grande que el súper entero. ' +
-            'Se arregla con más ingreso, o bajando los mínimos (refinanciar), o las dos.') + '</p>';
+            'Se arregla con más ingreso, o bajando los mínimos (refinanciar), o las dos.') + '</p>');
 
     /* Si el mes salió mal, dónde. Un número en rojo sin culpable no se corrige. */
     var culpables = (falto && r.excedidas.length)

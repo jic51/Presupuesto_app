@@ -202,15 +202,22 @@
                  'Qué es este número') + '</div>' +
           '<div class="val ' + U.cls(caja.net) + '">' + U.signed(caja.net) + '</div>' +
           '<div class="hint">' + (caja.net < 0 ? 'te seguiría faltando eso' : 'te sobraría eso') + '</div></div>' +
-        '<div class="tile"><div class="lab">Un mes completo' +
-          U.info('Todo lo que tienes que pagar en un mes: ' + M(caja.cushionVivir) + ' de vivir' +
+        '<div class="tile ' + (caja.cushionDudoso ? 'alarm' : '') + '"><div class="lab">Un mes completo' +
+          U.info((caja.cushionDudoso
+                 ? 'Ahora mismo no se puede calcular: la cuenta sale en ' + M(caja.cushionVivir) + ' de vivir al mes, ' +
+                   'muy por encima de lo que ingresas, y eso no se sostiene. Hay meses con movimientos mal ' +
+                   'importados. Mira "¿Y en un mes normal?" en la pestaña Mes: ahí te dice qué mes revisar. '
+                 : '') +
+                 'Todo lo que tienes que pagar en un mes: ' + M(caja.cushionVivir) + ' de vivir' +
                  (caja.cushionReal ? ' (lo que de verdad gastaste en tus últimos ' + caja.cushionMeses + ' mes(es))'
                                    : ' (la suma de tus topes, porque aún no hay meses capturados)') +
                  ' más ' + M(caja.cushionMinimos) + ' de mínimos de deuda. Es lo que necesitarías tener guardado ' +
                  'para aguantar un mes sin que entre un solo cheque.',
                  'Qué es este número') + '</div>' +
-          '<div class="val">' + M(caja.cushion) + '</div>' +
-          '<div class="hint">' + (caja.total >= caja.cushion ? 'lo tienes cubierto' : 'te faltan ' + M(E.r2(caja.cushion - caja.total))) + '</div></div>' +
+          '<div class="val">' + (caja.cushionDudoso ? '—' : M(caja.cushion)) + '</div>' +
+          '<div class="hint">' + (caja.cushionDudoso
+            ? 'no se puede calcular: hay meses con datos mal importados'
+            : caja.total >= caja.cushion ? 'lo tienes cubierto' : 'te faltan ' + M(E.r2(caja.cushion - caja.total))) + '</div></div>' +
       '</div>' +
       '<div class="tscroll"><table><thead><tr><th>Cuenta</th><th class="num">Saldo</th></tr></thead><tbody>' + cajaRows + '</tbody></table></div>' +
       (caja.free > 0 && caja.costliest

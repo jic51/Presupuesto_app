@@ -210,20 +210,63 @@
   /* Lo que de verdad le cuesta vivir un mes, sacado de sus meses reales y no
      de la suma de los topes. Los topes son deseos: unos quedan muy por debajo
      de lo que gasta y otros muy por encima, así que sumarlos no da el número
-     de ningún mes suyo. Solo cuentan los meses con movimientos capturados:
-     un mes sin capturar no es un mes sin gastar. */
+     de ningún mes suyo.
+
+     Va por MEDIANA, no por promedio. Con promedio, un solo mes con un dato
+     malo —un estado de cuenta donde el saldo corriente se leyó como monto— se
+     lleva la cuenta entera: cinco meses de $2,700 y uno de $65,000 dan un
+     "promedio" de $13,100, que no se parece a ningún mes que haya vivido. La
+     mediana no se mueve por un mes raro, y el mes raro se reporta aparte para
+     que lo vaya a arreglar, que es lo que de verdad hay que hacer con él. */
+  function mediana(vals) {
+    var a = vals.slice().sort(function (x, y) { return x - y; });
+    if (!a.length) return 0;
+    var n = a.length;
+    return n % 2 ? r2(a[(n - 1) / 2]) : r2((a[n / 2 - 1] + a[n / 2]) / 2);
+  }
+
   function vivirTipico(state, mKey, nMonths) {
     var n = nMonths || 6;
     var conDatos = {};
     (state.transactions || []).forEach(function (t) { conDatos[monthKey(t.date)] = true; });
-    var vals = [];
+
+    var meses = [];
     for (var i = 1; i <= n; i++) {
       var m = addMonths(mKey, -i);
       if (!conDatos[m]) continue;
-      vals.push(rollup(state, m).operating.real);
+      meses.push({ month: m, label: monthLabel(m), total: r2(rollup(state, m).operating.real) });
     }
-    if (!vals.length) return { monto: r2(cashflow(state, mKey).plan.operatingMax), meses: 0, real: false };
-    return { monto: r2(sum(vals, function (v) { return v; }) / vals.length), meses: vals.length, real: true };
+    if (!meses.length) {
+      return { monto: r2(cashflow(state, mKey).plan.operatingMax), meses: 0, detalle: [],
+               real: false, raros: [] };
+    }
+
+    var med = mediana(meses.map(function (x) { return x.total; }));
+    /* Un mes que se sale más del doble de la mediana no es un mes caro: casi
+       siempre es un dato mal importado. No lo borra —no le toca a la app
+       decidir eso— pero lo señala y lo deja fuera de la cuenta. */
+    var raros = med > 0 ? meses.filter(function (x) { return x.total > med * 2.2 || x.total < med * 0.3; }) : [];
+    var buenos = meses.filter(function (x) { return raros.indexOf(x) < 0; });
+    var base = buenos.length ? buenos : meses;
+
+    var monto = mediana(base.map(function (x) { return x.total; }));
+
+    /* Comprobación de lógica, no de estilo: nadie gasta en vivir el doble de
+       lo que ingresa, mes tras mes, sin que la deuda explote. Si la cuenta
+       dice eso, el error no está en cómo gasta: está en los datos. La mediana
+       aguanta un mes malo, pero si el error viene de un import que ensució
+       MUCHOS meses, la mediana también queda sucia y hay que decirlo en vez
+       de soltar una conclusión aterradora que no es verdad. */
+    var ingresos = meses.map(function (x) { return r2(rollup(state, x.month).income.real); })
+                        .filter(function (v) { return v > 0; });
+    var ingTipico = ingresos.length ? mediana(ingresos) : 0;
+    var dudoso = ingTipico > 0 && monto > ingTipico * 1.5;
+
+    return {
+      monto: monto, meses: base.length, detalle: meses, real: true,
+      ingresoTipico: ingTipico, dudoso: dudoso,
+      raros: raros.map(function (x) { return { month: x.month, label: x.label, total: x.total, veces: r2(x.total / (med || 1)) }; })
+    };
   }
 
   /* ¿Alcanza un mes normal? Diciembre trae 5 cheques y eso lo disfraza: la
@@ -246,6 +289,8 @@
     return {
       cheques: normales, cheque: r2(cheque), ingreso: ing,
       vivir: viv.monto, vivirMeses: viv.meses, vivirReal: viv.real,
+      vivirDetalle: viv.detalle, vivirRaros: viv.raros,
+      vivirDudoso: viv.dudoso, ingresoTipico: viv.ingresoTipico,
       minimos: min, queda: r2(ing - viv.monto - min),
       mesesDe5: 12 - (cuenta[normales] || 0)
     };
@@ -844,7 +889,10 @@
         var conMovs = porMes.filter(function (x) { return x.movs > 0; });
         if (!conMovs.length) return;                 /* nunca lo has usado: no hay nada que decir */
 
-        var avgMes = r2(sum(porMes, function (x) { return x.total; }) / porMes.length);
+        /* Mediana, no promedio: un mes con un dato mal importado se lleva el
+           promedio entero y entonces la app promete recortar un dinero que
+           nunca se gastó. La mediana aguanta ese mes sin moverse. */
+        var avgMes = mediana(porMes.map(function (x) { return x.total; }));
         var plan = effectivePlan(state, mKey, it.id);
         var capMes = plan.weekly ? r2(plan.weekly.max * weeksInMonth(mKey)) : plan.max;
 
@@ -1156,7 +1204,7 @@
       rows: rows, total: total, byAccount: known.length, unknown: rows.length - known.length,
       debt: deuda.total, net: r2(total - deuda.total),
       cushion: colchon, cushionVivir: viv.monto, cushionMinimos: r2(cf.plan.debtMin),
-      cushionMeses: viv.meses, cushionReal: viv.real,
+      cushionMeses: viv.meses, cushionReal: viv.real, cushionDudoso: !!viv.dudoso,
       free: libre > 0 ? libre : 0,
       costliest: cara,
       /* Lo que te cuesta al año dejar ese excedente parado, a la tasa de tu
@@ -1515,7 +1563,7 @@
     weekRange: weekRange, paydaysInMonth: paydaysInMonth, todayISO: todayISO,
     effectivePlan: effectivePlan, incomeProjection: incomeProjection, avgCheck: avgCheck,
     checksRegistered: checksRegistered, cardActivity: cardActivity, resumenMes: resumenMes,
-    mesNormal: mesNormal, vivirTipico: vivirTipico,
+    mesNormal: mesNormal, vivirTipico: vivirTipico, mediana: mediana,
     debtPaymentsReal: debtPaymentsReal, debtBalanceAt: debtBalanceAt, debtDescartada: debtDescartada, debtsActivas: debtsActivas,
     apr: apr, minPay: minPay, isDebtActive: isDebtActive,
     fundMonthly: fundMonthly, fundsTotalMonthly: fundsTotalMonthly, fundsState: fundsState,

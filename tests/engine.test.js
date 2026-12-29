@@ -1024,6 +1024,53 @@ group('El colchón y el mes normal salen de lo que gasta, no de sus topes');
   ok(n.ingreso < E.resumenMes(st, '2026-12').entro, 'y es menos que este mes de 5 cheques');
 })();
 
+group('Un mes con datos basura no puede mandar en la cuenta');
+(function () {
+  var st = S.emptyState();
+  function mes(m, superM) {
+    [3, 10, 17, 24].forEach(function (d) {
+      st.transactions.push({ id: m + 'i' + d, date: m + '-' + String(d).padStart(2, '0'), amount: 870,
+                             subId: '1.1', merchant: 'X', account: 'macu_checking', type: 'income' });
+    });
+    st.transactions.push({ id: m + 'r', date: m + '-05', amount: 1215, subId: '2.1', merchant: 'X', account: 'macu_checking', type: 'expense' });
+    st.transactions.push({ id: m + 's', date: m + '-10', amount: superM, subId: '3.1', merchant: 'X', account: 'macu_checking', type: 'expense' });
+  }
+  ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11'].forEach(function (m) { mes(m, 900); });
+
+  var limpio = E.vivirTipico(st, '2026-12');
+  near(limpio.monto, 2115, 0.01, 'con datos sanos, el mes típico es el mes típico');
+  ok(!limpio.dudoso && !limpio.raros.length, 'y no hay nada que señalar');
+
+  /* Un estado de cuenta donde el saldo corriente se leyó como monto. Con
+     PROMEDIO, ese único mes se llevaba la cuenta entera y la app anunciaba
+     "vives con $13,196 al mes", que no se parece a ningún mes suyo. */
+  st.transactions.push({ id: 'basura', date: '2026-06-10', amount: 62000, subId: '3.1',
+                         merchant: 'X', account: 'macu_checking', type: 'expense' });
+  var sucio = E.vivirTipico(st, '2026-12');
+  near(sucio.monto, 2115, 0.01, 'la mediana no se mueve por un mes malo', { got: sucio.monto });
+  ok(sucio.raros.length === 1 && sucio.raros[0].month === '2026-06', 'y señala cuál es el mes malo');
+  ok(sucio.detalle.length === 6, 'pero enseña los 6 meses para que él lo compruebe');
+  ok(!sucio.dudoso, 'con un solo mes malo la cuenta sigue siendo de fiar');
+
+  /* Si el import ensució MUCHOS meses, la mediana también queda sucia. Ahí no
+     vale corregir: hay que callarse el número en vez de soltar una sentencia
+     falsa ("te faltan $11,352 cada mes") sobre datos que no son suyos. */
+  var todo = S.emptyState();
+  ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11'].forEach(function (m) {
+    [3, 10, 17, 24].forEach(function (d) {
+      todo.transactions.push({ id: m + 'i' + d, date: m + '-' + String(d).padStart(2, '0'), amount: 870,
+                               subId: '1.1', merchant: 'X', account: 'macu_checking', type: 'income' });
+    });
+    todo.transactions.push({ id: m + 's', date: m + '-10', amount: 12000, subId: '3.1',
+                             merchant: 'X', account: 'macu_checking', type: 'expense' });
+  });
+  var v = E.vivirTipico(todo, '2026-12');
+  ok(v.dudoso, 'nadie vive gastando 3 veces lo que ingresa, mes tras mes: eso es un dato malo');
+  ok(v.ingresoTipico > 0, 'y se compara contra su ingreso real, no contra una cifra inventada');
+  ok(!v.raros.length, 'aquí no hay un mes raro que señalar: están todos igual de mal');
+  ok(E.cashPosition(todo, '2026-12').cushionDudoso, 'el colchón tampoco se puede calcular con eso');
+})();
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));
