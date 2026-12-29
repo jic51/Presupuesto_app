@@ -905,7 +905,11 @@ group('Cómo te fue este mes: las cuatro cifras y si cubriste la tarjeta');
   near(r.vivir, 1715, 0.01, 'viviste con');
   near(r.deuda, 150, 0.01, 'pagaste a deudas');
   near(r.ahorro, 100, 0.01, 'ahorraste');
-  near(r.queda, 1635, 0.01, 'y te quedó lo que sobra de las cuatro');
+
+  /* Pagar una deuda NO es perder dinero: sale de la cuenta y la deuda baja lo
+     mismo. Lo que dice si ganaste o perdiste es entró menos vivir. */
+  near(r.sobro, 1885, 0.01, 'lo que de verdad avanzaste es entró menos vivir');
+  near(r.usado, 250, 0.01, 'y aparte, lo que mandaste a deuda y ahorro');
 
   /* Lo que él preguntó: ¿las cubrí todas? Pagar el mínimo puntual no basta. */
   var visa = r.tarjetas.filter(function (x) { return x.id === 'visa_macu'; })[0];
@@ -914,6 +918,39 @@ group('Cómo te fue este mes: las cuatro cifras y si cubriste la tarjeta');
   ok(!visa.cubierta, 'y dice que NO la cubriste');
   near(visa.movimiento, 350, 0.01, 'tu deuda subió esa diferencia');
   ok(!r.todasCubiertas && r.subio === 350, 'el total del mes lo dice igual', { subio: r.subio });
+
+  /* El caso que le salió a él: mandó a deuda MÁS de lo que le sobró. Eso no
+     es deuda nueva, es su colchón pagando deuda, y la app no puede enseñarlo
+     en rojo como si hubiera ido mal. */
+  var col = S.emptyState();
+  col.transactions = [
+    { id: 'a', date: '2026-12-03', amount: 4000, subId: '1.1', merchant: 'X', account: 'macu_checking', type: 'income' },
+    { id: 'b', date: '2026-12-05', amount: 2500, subId: '2.1', merchant: 'X', account: 'macu_checking', type: 'expense' },
+    { id: 'c', date: '2026-12-20', amount: 2000, subId: '10.1', merchant: 'X', account: 'macu_checking', type: 'debt' },
+    { id: 'd', date: '2026-12-22', amount: 300, subId: '11.1', merchant: 'X', account: 'macu_checking', type: 'saving' }
+  ];
+  var c = E.resumenMes(col, '2026-12');
+  ok(c.sobro > 0, 'el mes salió BIEN aunque la caja quede negativa', { sobro: c.sobro, caja: c.queda });
+  near(c.sobro, 1500, 0.01, 'avanzó lo que entró menos lo que vivió');
+  near(c.delBanco, 800, 0.01, 'y lo que puso de más salió del banco, no de deuda nueva');
+  ok(c.sinUsar === 0, 'no le sobró nada en la cuenta');
+  ok(c.queda < 0, 'la caja sí baja, pero eso es otra cosa y va aparte', { caja: c.queda });
+
+  /* Un mes de verdad malo: hay que decir DÓNDE se fue de más. */
+  var mal = S.emptyState();
+  mal.transactions = [
+    { id: 'a', date: '2026-12-03', amount: 1500, subId: '1.1', merchant: 'X', account: 'macu_checking', type: 'income' },
+    { id: 'b', date: '2026-12-05', amount: 1215, subId: '2.1', merchant: 'X', account: 'macu_checking', type: 'expense' },
+    { id: 'c', date: '2026-12-06', amount: 900, subId: '3.1', merchant: 'X', account: 'macu_visa', type: 'expense' },
+    { id: 'd', date: '2026-12-08', amount: 400, subId: '4.1', merchant: 'X', account: 'macu_visa', type: 'expense' }
+  ];
+  var m = E.resumenMes(mal, '2026-12');
+  ok(m.sobro < 0, 'aquí sí gastó más de lo que entró');
+  ok(m.excedidas.length >= 2, 'y dice qué categorías se pasaron', { got: m.excedidas.map(function (x) { return x.id; }) });
+  ok(m.excedidas[0].id === '3.1', 'la peor primero', { got: m.excedidas[0] });
+  near(m.excedidas[0].over, 625, 0.01, 'con cuánto se pasó');
+  ok(m.totalExceso > 0, 'y el total de lo que se fue de más');
+  ok(m.subio > 0, 'y la deuda subió, porque lo que no alcanzó quedó cargado', { subio: m.subio });
 
   /* Y cuando sí se cubre, también se dice. */
   t('2026-12-28', 600, '10.1', null, 'debt');

@@ -636,3 +636,40 @@ Y debajo, **¿cubriste lo que cargaste?**, tarjeta por tarjeta: cargaste $500,
 pagaste $150, **tu deuda subió $350**. Pagar el mínimo a tiempo no basta para
 que una deuda baje; esto es lo único que la mueve, y hasta hoy había que
 deducirlo de tres avisos sueltos.
+
+## Ronda 22 — 29-dic-2026 · pagar deuda no es perder dinero
+
+**140. "TE QUEDÓ" salía en rojo en un mes que cerró bien.** Número negativo en
+un mes en que las tres tarjetas **bajaron**. La pregunta que lo destapó fue la
+correcta: *¿lo que tengo ahora es más deuda o no?*
+
+No. El error era de concepto: la resta metía los pagos de deuda y el ahorro
+junto con el gasto de vivir. Pero **pagar una deuda no es perder dinero**: el
+dinero sale de la cuenta y la deuda baja exactamente lo mismo. Y ahorrar
+tampoco: el dinero sigue siendo tuyo, solo cambia de sitio. Sumarlos a la resta
+hacía que un mes bueno se viera como un desastre.
+
+Ahora la tarjeta tiene **dos preguntas separadas**, porque son dos preguntas:
+
+1. **¿Ganaste o perdiste?** — *Entró* menos *viviste con*, y nada más. El
+   resultado se llama **te sobró** (o *te faltó*), y es lo único que dice si el
+   mes avanzó.
+2. **¿Y a dónde fue?** — los pagos a deuda, el ahorro, y lo que se quedó en la
+   cuenta. Si se mandó a deuda más de lo que sobró, lo dice: esa diferencia
+   salió del dinero que ya había en el banco, **no es deuda nueva**.
+
+La diferencia existía y era real; lo que estaba mal era llamarla "lo que te
+quedó" y pintarla de rojo. Es dinero que ya se tenía y se usó para bajar deuda,
+que es exactamente lo que se quiere hacer.
+
+**141. Un número en rojo sin culpable no se puede corregir.** Cuando *te sobró*
+sale negativo aparece **"Dónde se fue de más"**: las categorías que pasaron su
+tope ese mes, de mayor a menor, con lo gastado, el tope y la diferencia.
+
+**142. Y el párrafo de abajo tenía que cambiar con el mes.** *"Es tu colchón
+pagando deuda"* es verdad en un mes que cerró bien. En un mes en que se gastó
+más de lo que entró sería mentira: ahí lo que no alcanzó se quedó cargado en la
+tarjeta, y el texto lo dice así, remitiendo a la lista de categorías de arriba.
+
+Y si sobra y no se usa, también lo dice, con el recordatorio de mandarlo a
+*10.5 Abono extraordinario*.

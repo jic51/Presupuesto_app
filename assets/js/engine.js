@@ -215,7 +215,30 @@
     var vivir   = ro.operating.real;
     var deuda   = (ro.cats.filter(function (c) { return c.id === '10'; })[0] || { real: 0 }).real;
     var ahorro  = (ro.cats.filter(function (c) { return c.id === '11'; })[0] || { real: 0 }).real;
-    var queda   = r2(entro - vivir - deuda - ahorro);
+    /* Pagar una deuda NO es perder dinero: el dinero sale de la cuenta y la
+       deuda baja lo mismo. Lo que de verdad ganaste o perdiste en el mes es
+       lo que entró menos lo que se fue en VIVIR. Meter los pagos de deuda y
+       el ahorro en esa resta daba un número rojo —"te quedó −$1,173"— en un
+       mes en que la deuda bajó $707: decía que ibas mal cuando ibas bien. */
+    var sobro   = r2(entro - vivir);          /* lo que de verdad avanzaste */
+    var usado   = r2(deuda + ahorro);         /* a dónde lo mandaste */
+    var delBanco  = usado > sobro ? r2(usado - sobro) : 0;   /* salió de lo que ya tenías */
+    var sinUsar   = sobro > usado ? r2(sobro - usado) : 0;   /* se quedó en la cuenta */
+    var queda   = r2(entro - vivir - deuda - ahorro);        /* movimiento de caja, para quien lo busque */
+
+    /* Si el mes salió mal, hay que decir DÓNDE: un número en rojo sin un
+       culpable no se puede corregir. */
+    var excedidas = [];
+    ro.cats.forEach(function (c) {
+      if (['2','3','4','5','6','7','8','9'].indexOf(c.id) < 0) return;
+      (c.items || []).forEach(function (it) {
+        var over = r2(it.real - it.plan.max);
+        if (over > 0.5) excedidas.push({ id: it.id, name: it.name, catTitle: c.title,
+                                         real: it.real, cap: it.plan.max, over: over });
+      });
+    });
+    excedidas.sort(function (a, b) { return b.over - a.over; });
+    var totalExceso = r2(sum(excedidas, function (x) { return x.over; }));
 
     /* Por tarjeta: lo que cargaste contra lo que pagaste. Una tarjeta donde
        cargas más de lo que pagas sube aunque hayas pagado el mínimo puntual. */
@@ -238,6 +261,8 @@
 
     return {
       month: mKey, entro: entro, vivir: vivir, deuda: deuda, ahorro: ahorro, queda: queda,
+      sobro: sobro, usado: usado, delBanco: delBanco, sinUsar: sinUsar,
+      excedidas: excedidas, totalExceso: totalExceso,
       tarjetas: tarjetas, todasCubiertas: suben.length === 0 && tarjetas.length > 0,
       subio: subio, bajo: bajo, neto: r2(subio - bajo)
     };
