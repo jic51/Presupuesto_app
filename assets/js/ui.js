@@ -188,11 +188,24 @@
           : 'La cuenta dice que vives con ' + M(n.vivir) + ' al mes cuando ingresas unos ' + M(n.ingresoTipico) +
             '. Eso no se puede sostener.') +
         ' Lo que falla son los movimientos capturados, no tu forma de gastar.<br><br>' +
-        '<strong>Qué hacer:</strong> abre <strong>De qué meses sale este número</strong> aquí arriba. Debajo de cada mes ' +
+        (function () {
+          /* Si el cajón de sastre es el que infla el mes, decirlo y mandarlo
+             directo a la herramienta, en vez de a buscar a ciegas. */
+          var pc = E.pesoCajon(state, mKey);
+          var sc = E.sinClasificar(state, 12, mKey);
+          if (sc.count && (pc.parte > 25 || sc.total > n.vivir)) {
+            return '<strong>Ya sé dónde está:</strong> tienes <strong>' + sc.count + ' movimientos sin clasificar</strong> por ' +
+              M(sc.total) + ', y mientras estén ahí cuentan como dinero que gastaste en vivir. ' +
+              'Casi seguro son pagos de tarjeta y traspasos entre tus cuentas, que no son gasto. ' +
+              'Baja a la tarjeta <strong>"Lo que no está clasificado"</strong>, aquí mismo: están agrupados por ' +
+              'comercio y los mueves todos de una vez, de todos los meses.</div></div>';
+          }
+          return '<strong>Qué hacer:</strong> abre <strong>De qué meses sale este número</strong> aquí arriba. Debajo de cada mes ' +
         'verás en qué categorías se fue. Busca la que se repite con cifras que no reconoces: ahí está el error. ' +
         'Cambia el mes arriba, entra a esa categoría y mira los movimientos uno por uno. ' +
         'Suele ser un estado de cuenta donde el saldo de la cuenta se leyó como el monto de una compra, ' +
-        'o el mismo estado importado dos veces. Arregla esos movimientos y esta cuenta se arregla sola.</div></div>'
+        'o el mismo estado importado dos veces. Arregla esos movimientos y esta cuenta se arregla sola.</div></div>';
+        })()
       : (n.vivirRaros && n.vivirRaros.length)
       ? '<div class="note warn" style="margin:.6rem 0 0"><div><b>Hay ' + n.vivirRaros.length + ' mes(es) con un gasto que no cuadra.</b> ' +
         n.vivirRaros.map(function (x) {
@@ -292,6 +305,54 @@
       flujo + normal + culpables + tarjetas + '</div>';
   }
 
+
+  /* ----------------------------------------------------------------
+     VACIAR EL CAJÓN DE SASTRE
+     Todo lo que el import no supo clasificar cae en "Gasto inoportuno /
+     emergencia" y compañía, y desde ahí cuenta como gasto de vivir. Si lo que
+     hay dentro son pagos de tarjeta o traspasos entre cuentas, el mes entero
+     miente, y con él el colchón, el histórico y el plan.
+
+     Va por COMERCIO y por todos los meses a la vez: el mismo nombre mal
+     clasificado se repite mes tras mes, así que arreglarlo por comercio son
+     unos cuantos clics y por movimiento son horas.
+     ---------------------------------------------------------------- */
+  function cajonSastre(state, mKey) {
+    var c = E.sinClasificar(state, 12, mKey);
+    if (!c.count) return '';
+
+    var opts = CFG.CATALOG.map(function (cat) {
+      return '<optgroup label="' + attr(cat.id + '. ' + cat.title) + '">' + cat.items.map(function (i) {
+        return '<option value="' + attr(i.id) + '">' + esc(i.id + ' ' + i.name) + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('');
+
+    var filas = c.rows.slice(0, 25).map(function (r) {
+      return '<tr><td>' + esc(r.merchant) +
+        '<br><span class="xs mut">' + r.count + ' movimiento' + (r.count > 1 ? 's' : '') +
+        ' · ' + r.meses.length + ' mes' + (r.meses.length > 1 ? 'es' : '') + '</span></td>' +
+        '<td class="num b">' + M(r.total) + '</td>' +
+        '<td><select class="cajonSel" data-m="' + attr(r.merchant) + '">' +
+          '<option value="">Mover a…</option>' + opts + '</select></td>' +
+        '<td><button class="btn xs" data-cajon="' + attr(r.merchant) + '">Mover los ' + r.count + '</button></td></tr>';
+    }).join('');
+
+    return '<div class="card"><h2>Lo que no está clasificado' +
+      info('Son los movimientos que cayeron en "Gasto inoportuno / emergencia", en "Efectivo retirado" o en ' +
+           '"Depósito sin identificar". Mientras estén ahí cuentan como dinero que gastaste en vivir, así que ' +
+           'si lo que hay dentro son pagos de tarjeta o traspasos entre tus cuentas, todos los números del mes ' +
+           'salen inflados. Están agrupados por comercio y de todos los meses a la vez: mueves un comercio y se ' +
+           'arreglan sus movimientos de todos los meses de una vez.',
+           'Por qué esto ensucia todo lo demás') +
+      '<span class="mut sm">' + c.count + ' movimientos · ' + M(c.total) + ' en ' + c.comercios + ' comercios</span></h2>' +
+      '<p class="sm">Empieza por los de arriba, que son los que más pesan. Si algo es un <b>pago de tarjeta</b> ' +
+      'mándalo a <b>10.1–10.4</b>; si es dinero que moviste entre tus propias cuentas, a <b>1.10 Traspaso</b>; ' +
+      'si fue un gasto de verdad, a la categoría que le toque.</p>' +
+      '<div class="tscroll"><table><thead><tr><th>Comercio</th><th class="num">Total</th>' +
+      '<th>¿Qué es?</th><th></th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
+      (c.rows.length > 25 ? '<p class="xs mut">Se muestran los 25 que más pesan de ' + c.rows.length + '.</p>' : '') +
+      '</div>';
+  }
 
   /* ======================= AVISOS ======================= */
   function notes(state, mKey, extra) {
@@ -716,7 +777,7 @@
   root.FinUI = {
     esc: esc, attr: attr, info: info, pct: pct, badge: badge, signed: signed, cls: cls, barCls: barCls,
     tiles: tiles, notes: notes, weekTraffic: weekTraffic, captureForm: captureForm,
-    txList: txList, lastEntered: lastEntered, resumenMes: resumenMes, monthBreakdown: monthBreakdown, reconcile: reconcile, merchants: merchants,
+    txList: txList, lastEntered: lastEntered, resumenMes: resumenMes, cajonSastre: cajonSastre, monthBreakdown: monthBreakdown, reconcile: reconcile, merchants: merchants,
     ownerPanel: ownerPanel, auditPanel: auditPanel,
     weekCap: weekCap
   };

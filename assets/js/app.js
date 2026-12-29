@@ -138,7 +138,8 @@
       fillQuickChips(); fillMerchantList(); syncFuelBox();
     } else if (tab === 'tMes') {
       document.getElementById('tMes').innerHTML =
-        U.tiles(state, active) + U.resumenMes(state, active) + U.reconcile(state, active) +
+        U.tiles(state, active) + U.resumenMes(state, active) + U.cajonSastre(state, active) +
+        U.reconcile(state, active) +
         U.monthBreakdown(state, active) + U.auditPanel(state, active) +
         U.ownerPanel(state, active) + U.merchants(state, active);
     } else if (tab === 'tDeuda') {
@@ -514,6 +515,32 @@
     }
     if (t.classList && t.classList.contains('ayuda')) {
       if (infoActivo === t) ocultarInfo(); else mostrarInfo(t);
+      return;
+    }
+    /* Mover de golpe todo lo de un comercio que cayó en el cajón de sastre.
+       Por comercio y por todos los meses: el mismo nombre mal clasificado se
+       repite mes tras mes, y arreglarlo de uno en uno son horas. */
+    var cj = t.getAttribute && t.getAttribute('data-cajon');
+    if (cj) {
+      var sel = document.querySelector('.cajonSel[data-m="' + cj.replace(/"/g, '\\"') + '"]');
+      var destino = sel && sel.value;
+      if (!destino) { toast('Elige primero qué es, en la lista de al lado.'); return; }
+      var it = CFG.itemsById[destino];
+      var afectados = (state.transactions || []).filter(function (x) {
+        return E.CAJON.indexOf(x.subId) >= 0 &&
+               E.canon(x.merchant, state.merchantAliases || {}) === cj;
+      });
+      if (!afectados.length) { toast('No encontré esos movimientos.'); return; }
+      preguntar('Vas a mover ' + afectados.length + ' movimiento(s) de "' + cj + '" a "' + it.id + ' ' + it.name +
+                '". Afecta a todos los meses donde aparezcan.', function () {
+        afectados.forEach(function (x) {
+          x.subId = destino;
+          x.type = it.catId === '1' ? 'income' : (it.catId === '10' ? 'debt' : (it.catId === '11' ? 'saving' : 'expense'));
+          if (it.catId === '1') x.amount = Math.abs(x.amount);
+        });
+        persist(); render();
+        toast(afectados.length + ' movimiento(s) movidos a ' + it.name + '.');
+      }, { titulo: 'Mover todos los de ' + cj, si: 'Moverlos' });
       return;
     }
     if (t.id === 'mgUnir') {

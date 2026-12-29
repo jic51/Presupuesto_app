@@ -1096,6 +1096,44 @@ group('Un mes con datos basura no puede mandar en la cuenta');
   ok(oct.top[0].id === '3.1', 'y señala la categoría que infla el mes', { got: oct.top[0] });
 })();
 
+group('El cajón de sastre: lo que no se clasificó cuenta como si lo gastaras');
+(function () {
+  var st = S.emptyState();
+  /* Lo que el import no supo clasificar cae en 9.1 y desde ahí suma como
+     gasto de vivir. Si ahí dentro hay pagos de tarjeta y traspasos entre sus
+     propias cuentas, el mes entero miente, y con él el colchón y el plan. */
+  ['2026-09', '2026-10', '2026-11'].forEach(function (m) {
+    st.transactions.push({ id: m + 'a', date: m + '-10', amount: 2200, subId: '9.1',
+                           merchant: 'MACU VISA PYMT', account: 'macu_checking', type: 'expense' });
+    st.transactions.push({ id: m + 'b', date: m + '-14', amount: 800, subId: '9.1',
+                           merchant: 'TRANSFER TO SAVINGS 4455', account: 'macu_checking', type: 'expense' });
+    st.transactions.push({ id: m + 'c', date: m + '-05', amount: 1215, subId: '2.1',
+                           merchant: 'Renta', account: 'macu_checking', type: 'expense' });
+  });
+
+  var c = E.sinClasificar(st, 12, '2026-12');
+  ok(c.count === 6 && c.comercios === 2, 'agrupa por comercio, no por movimiento', { count: c.count, com: c.comercios });
+  near(c.total, 9000, 0.01, 'y suma lo que hay dentro');
+  ok(c.rows[0].total >= c.rows[1].total, 'el que más pesa primero');
+  ok(c.rows[0].meses.length === 3, 'y junta los 3 meses del mismo comercio: se arregla una vez, no tres');
+
+  /* Esa es la parte del mes que no describe nada. */
+  var pc = E.pesoCajon(st, '2026-11');
+  near(pc.monto, 3000, 0.01, 'lo que cayó al cajón ese mes');
+  ok(pc.parte > 50, 'más de la mitad de lo que la app llama "vivir" no es vivir', { parte: pc.parte });
+
+  /* Y por eso el mes típico sale inflado: el cajón es el culpable. */
+  var antes = E.vivirTipico(st, '2026-12').monto;
+  st.transactions.forEach(function (t) {
+    if (t.merchant === 'MACU VISA PYMT') { t.subId = '10.1'; t.type = 'debt'; }
+  });
+  var despues = E.vivirTipico(st, '2026-12').monto;
+  ok(despues < antes, 'sacar los pagos de tarjeta del cajón baja el gasto de vivir',
+     { antes: antes, despues: despues });
+  near(E.r2(antes - despues), 2200, 0.01, 'exactamente lo que eran esos pagos');
+  ok(E.sinClasificar(st, 12, '2026-12').count === 3, 'y salen del cajón de todos los meses a la vez');
+})();
+
 console.log('\n' + '═'.repeat(60));
 console.log(pass + ' pruebas pasadas, ' + fail + ' fallidas');
 console.log('═'.repeat(60));

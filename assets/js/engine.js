@@ -315,6 +315,59 @@
     };
   }
 
+  /* EL CAJÓN DE SASTRE
+     "Gasto inoportuno / emergencia" y los otros cubos de "no sé qué es esto"
+     son el destino de todo lo que el import no supo clasificar. El problema no
+     es que existan: es que cuentan como gasto de vivir. Si ahí dentro hay
+     pagos de tarjeta, traspasos entre cuentas o la renta, el mes entero miente
+     y con él el colchón, el histórico y el plan.
+
+     Esto los agrupa por comercio y por todos los meses a la vez, porque el
+     mismo nombre mal clasificado se repite mes tras mes: arreglarlo comercio
+     por comercio son unos cuantos clics, y mes por mes son horas. */
+  var CAJON = ['9.1', '9.5', '1.7'];
+
+  function sinClasificar(state, nMonths, mKey) {
+    var desde = nMonths ? addMonths(mKey || monthKey(hoy()), -(nMonths - 1)) : null;
+    var txs = (state.transactions || []).filter(function (t) {
+      if (CAJON.indexOf(t.subId) < 0) return false;
+      return !desde || monthDiff(desde, monthKey(t.date)) >= 0;
+    });
+
+    var por = {};
+    txs.forEach(function (t) {
+      var k = canon(t.merchant, (state.merchantAliases || {})) || '(sin nombre)';
+      if (!por[k]) por[k] = { merchant: k, total: 0, count: 0, meses: {}, ids: [], subIds: {} };
+      var g = por[k];
+      g.total = r2(g.total + t.amount); g.count++; g.ids.push(t.id);
+      g.meses[monthKey(t.date)] = true; g.subIds[t.subId] = true;
+    });
+
+    var rows = Object.keys(por).map(function (k) {
+      var g = por[k];
+      g.meses = Object.keys(g.meses).sort();
+      g.subIds = Object.keys(g.subIds);
+      return g;
+    }).sort(function (a, b) { return b.total - a.total; });
+
+    return {
+      rows: rows, total: r2(sum(rows, function (r) { return r.total; })),
+      count: txs.length, comercios: rows.length
+    };
+  }
+
+  /* Qué parte del mes se fue a ese cajón. Por encima de un tercio, el número
+     de "vivir" de ese mes no describe nada. */
+  function pesoCajon(state, mKey) {
+    var ro = rollup(state, mKey);
+    var enCajon = 0;
+    (state.transactions || []).forEach(function (t) {
+      if (monthKey(t.date) === mKey && CAJON.indexOf(t.subId) >= 0 && t.subId !== '1.7') enCajon = r2(enCajon + t.amount);
+    });
+    var viv = ro.operating.real;
+    return { monto: enCajon, vivir: viv, parte: viv > 0 ? r2(enCajon / viv * 100) : 0 };
+  }
+
   function resumenMes(state, mKey) {
     var ro = rollup(state, mKey);
     var act = cardActivity(state, mKey);
@@ -1583,6 +1636,7 @@
     effectivePlan: effectivePlan, incomeProjection: incomeProjection, avgCheck: avgCheck,
     checksRegistered: checksRegistered, cardActivity: cardActivity, resumenMes: resumenMes,
     mesNormal: mesNormal, vivirTipico: vivirTipico, mediana: mediana,
+    sinClasificar: sinClasificar, pesoCajon: pesoCajon, CAJON: CAJON, canon: canon,
     debtPaymentsReal: debtPaymentsReal, debtBalanceAt: debtBalanceAt, debtDescartada: debtDescartada, debtsActivas: debtsActivas,
     apr: apr, minPay: minPay, isDebtActive: isDebtActive,
     fundMonthly: fundMonthly, fundsTotalMonthly: fundsTotalMonthly, fundsState: fundsState,

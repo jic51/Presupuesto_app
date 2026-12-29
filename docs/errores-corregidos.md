@@ -786,3 +786,33 @@ causa. Cada mes del desplegable trae ahora **sus cuatro categorías con más
 gasto**, con importes. Una categoría que se repite mes tras mes con cifras que
 no se reconocen es el error, y se ve de un vistazo en vez de abrir seis meses
 uno por uno.
+
+## Ronda 26 — 29-dic-2026 · el cajón de sastre
+
+**158. Encontrado el origen de los meses imposibles.** El desglose por mes de
+la ronda anterior lo señaló a la primera: en los seis meses del histórico, la
+categoría que más pesa es **"Gasto inoportuno / emergencia"**, con cifras de
+miles cada mes. Ahí cae todo lo que el import no supo clasificar.
+
+El problema no es que esa categoría exista: es que **cuenta como gasto de
+vivir**. Si lo que hay dentro son pagos de tarjeta y traspasos entre cuentas
+propias —que no son gasto, solo dinero cambiando de sitio— el mes entero
+miente, y con él el colchón, el mes típico, el histórico y el plan.
+
+**159. Herramienta para vaciarlo: por comercio, no por movimiento.** Tarjeta
+nueva **"Lo que no está clasificado"**, que junta `9.1`, `9.5` y `1.7` de
+**todos los meses a la vez** y los agrupa por comercio canónico, ordenados por
+lo que pesan. Cada fila trae el selector de categorías y un botón *Mover los N*.
+
+El mismo nombre mal clasificado se repite mes tras mes, así que arreglarlo por
+comercio son unos cuantos clics y por movimiento son horas. Al mover, el `type`
+se recalcula según la categoría destino (`debt`, `saving`, `income`,
+`expense`), que es lo que hace que deje de contar como gasto de vivir.
+
+**160. Y el diagnóstico apunta ahí.** Cuando los números salen `dudoso` y hay
+algo en el cajón, el aviso deja de decir "busca el error" y pasa a decir **"ya
+sé dónde está"**, con el número de movimientos, el total y la instrucción de
+bajar a la tarjeta. Un diagnóstico que no dice dónde ir no sirve de nada.
+
+`pesoCajon(state, mKey)` expone qué parte de lo que la app llama *vivir* viene
+en realidad de ese cajón.
